@@ -24,11 +24,11 @@ public class OnboardingScreenText {
 
    // onboarding - welcome
    public static final String WELC_TITLE = "Welcome to ";
-   public static final String WELC_MESSAGE = "Let's get you setup so you can start generating application materials. Some things you'll need to complete this step:";
-   public static final String WELC_MESSAGE_ITEM1 = "- Your résumé";
-   public static final String WELC_MESSAGE_ITEM2_PREFIX = "- an API key for Ollama (see ";
-   public static final String WELC_MESSAGE_ITEM2_LINK = "here";
-   public static final String WELC_MESSAGE_ITEM2_SUFFIX = " how to find yours)";
+   public static final String WELC_MESSAGE = "Let's get you setup so you can start generating application materials. Have your resume file ready and make sure Ollama is installed on this device.";
+
+   // onboarding - setup
+   public static final String SETUP_MODEL_HEADING = "Select which language model to use for generating application materials.";
+   public static final String SETUP_DOWNLOADS_HEADING = "Specify the download location for application materials.";
 
    // onboarding - resume upload
    public static final String UPLOAD_TITLE = "Upload Your Résumé";

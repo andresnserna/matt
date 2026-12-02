@@ -85,8 +85,8 @@ public class TemplateService {
         String userContext = buildUserContext(user);
         String jobContext = buildJobContext(job);
 
-        System.out.println("===== Applicant context sent to Ollama =====\n" + userContext);
-        System.out.println("===== Job context sent to Ollama =====\n" + jobContext);
+        // System.out.println("===== Applicant context sent to Ollama =====\n" + userContext);
+        // System.out.println("===== Job context sent to Ollama =====\n" + jobContext);
 
         String filledHtml = generateMaterialConversational(htmlTemplate, userContext, jobContext, progressCallback);
 

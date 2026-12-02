@@ -199,7 +199,7 @@ public class OnboardingOverviewStep extends BorderPane {
             value(experience.getJobTitle()), value(experience.getCompanyName()), spacer, dateRange);
       firstRow.setAlignment(Pos.CENTER_LEFT);
       HBox.setHgrow(spacer, Priority.ALWAYS);
-      VBox content = new VBox(16, firstRow, value(experience.getDescription()));
+      VBox content = new VBox(16, firstRow, descriptionValue(experience.getDescription()));
       return buildViewOnlySectionCard(OnboardingScreenText.EXP_CARD_PREFIX + sectionNumber, content, onEdit);
    }
 
@@ -210,7 +210,7 @@ public class OnboardingOverviewStep extends BorderPane {
       firstRow.setAlignment(Pos.CENTER_LEFT);
       HBox.setHgrow(spacer, Priority.ALWAYS);
 
-      VBox content = new VBox(16, firstRow, value(project.getDescription()));
+      VBox content = new VBox(16, firstRow, descriptionValue(project.getDescription()));
       return buildViewOnlySectionCard(OnboardingScreenText.PROJ_CARD_PREFIX + sectionNumber, content, onEdit);
    }
 
@@ -270,6 +270,13 @@ public class OnboardingOverviewStep extends BorderPane {
       Label value = new Label(Inputs.nullToEmpty(text));
       value.getStyleClass().add("onboarding-overview-value");
       return value;
+   }
+
+   private static Label descriptionValue(String text) {
+      Label description = value(text);
+      description.setWrapText(true);
+      description.setMaxWidth(Double.MAX_VALUE);
+      return description;
    }
 
    private static String formatMonthYear(String date) {

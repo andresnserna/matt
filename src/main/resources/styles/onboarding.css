@@ -102,6 +102,7 @@
    -fx-font-size: 16px;
    -fx-padding: 9px 20px;
    -fx-min-width: 118px;
+   -fx-cursor: hand;
    -fx-min-height: 40px;
 }
 

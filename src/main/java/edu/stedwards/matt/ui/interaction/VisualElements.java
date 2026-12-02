@@ -5,6 +5,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
@@ -25,6 +29,7 @@ import edu.stedwards.matt.ui.labels.LoginScreenText;
 import edu.stedwards.matt.ui.labels.MainScreenText;
 import edu.stedwards.matt.ui.labels.OnboardingScreenText;
 import edu.stedwards.matt.ui.labels.OtherScreenText;
+import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
@@ -68,6 +73,53 @@ public class VisualElements {
          throw new IllegalArgumentException("Sidebar width must be greater than 16 pixels");
       }
       this.sidebarWidth = sidebarWidth;
+   }
+
+   /** Shows a reusable Swing message dialog and runs the optional action after it closes. */
+   public static void showMessageDialog(
+         Node source, String message, String title, int messageType, Runnable action) {
+      showSwingPopup(source,
+            () -> JOptionPane.showMessageDialog(null, message, title, messageType),
+            action);
+   }
+
+   /** Shows a reusable Swing confirmation dialog and passes its selected option to the action. */
+   public static void showConfirmDialog(
+         Node source, String message, String title, int optionType, int messageType, IntConsumer action) {
+      int[] selectedOption = {JOptionPane.CLOSED_OPTION};
+      showSwingPopup(source,
+            () -> selectedOption[0] = JOptionPane.showConfirmDialog(
+                  null, message, title, optionType, messageType),
+            action == null ? null : () -> action.accept(selectedOption[0]));
+   }
+
+   /** Runs a Swing popup on the Swing thread while disabling and then restoring its JavaFX scene. */
+   private static void showSwingPopup(Node source, Runnable showPopup, Runnable afterPopup) {
+      Node sceneRoot = source == null || source.getScene() == null ? null : source.getScene().getRoot();
+      if (sceneRoot != null) {
+         sceneRoot.setDisable(true);
+      }
+
+      SwingUtilities.invokeLater(() -> {
+         boolean[] completed = {false};
+         try {
+            showPopup.run();
+            completed[0] = true;
+         } catch (RuntimeException exception) {
+            exception.printStackTrace();
+         } finally {
+            if (sceneRoot != null || (completed[0] && afterPopup != null)) {
+               Platform.runLater(() -> {
+                  if (sceneRoot != null) {
+                     sceneRoot.setDisable(false);
+                  }
+                  if (completed[0] && afterPopup != null) {
+                     afterPopup.run();
+                  }
+               });
+            }
+         }
+      });
    }
    
    /** A reusable scroll pane with a styled scrollbar and resizable content. */
@@ -164,19 +216,19 @@ public class VisualElements {
       // menuButtons.getChildren().addAll(homeButton, templatesButton, applicationsButton, myInfoButton, settingsButton);
       menuButtons.getChildren().addAll(templatesButton, applicationsButton, myInfoButton, settingsButton);
 
-      VBox recentApplicationsContent = new VBox();
-      VBox recentApplicationsDrawer = collapsableDrawer(
-            OtherScreenText.PLACEHOLDER_TITLE,
-            recentApplicationsContent,
-            "sidebar-recent-items",
-            getSidebarWidth());
+      // VBox recentApplicationsContent = new VBox();
+      // VBox recentApplicationsDrawer = collapsableDrawer(
+      //       OtherScreenText.PLACEHOLDER_TITLE,
+      //       recentApplicationsContent,
+      //       "sidebar-recent-items",
+      //       getSidebarWidth());
 
-      VBox recentMaterialsContent = new VBox();
-      VBox recentMaterialsDrawer = collapsableDrawer(
-            OtherScreenText.PLACEHOLDER_TITLE,
-            recentMaterialsContent,
-            "sidebar-menu-items",
-            getSidebarWidth());
+      // VBox recentMaterialsContent = new VBox();
+      // VBox recentMaterialsDrawer = collapsableDrawer(
+      //       OtherScreenText.PLACEHOLDER_TITLE,
+      //       recentMaterialsContent,
+      //       "sidebar-menu-items",
+      //       getSidebarWidth());
 
       Region spacer = new Region();
       VBox.setVgrow(spacer, Priority.ALWAYS);
@@ -198,12 +250,15 @@ public class VisualElements {
 
       sideBar.getChildren().addAll(
          menuButtons, 
-         recentMaterialsDrawer, recentApplicationsDrawer, 
+         // recentMaterialsDrawer, recentApplicationsDrawer, 
          spacer, 
          footer
       );
 
-      List<Node> sideBarItems = List.of(menuButtons, recentMaterialsDrawer, recentApplicationsDrawer, versionLabel);
+      List<Node> sideBarItems = List.of(
+         menuButtons, 
+         // recentMaterialsDrawer, recentApplicationsDrawer, 
+         versionLabel);
 
       toggle.setOnAction(event -> {
          boolean collapsing = sideBar.getPrefWidth() > COLLAPSED_SIDEBAR_WIDTH;
@@ -232,7 +287,7 @@ public class VisualElements {
       }
    }
 
-   /** Creates an expanded-by-default drawer that collapses vertically. */
+   /** Creates a collapsed-by-default drawer that expands and collapses vertically. */
    public VBox collapsableDrawer(String title, Node content, String styleClass, double parentContainerWidth){
       Objects.requireNonNull(title, "title");
       Objects.requireNonNull(content, "content");
@@ -245,7 +300,10 @@ public class VisualElements {
       Region headerSpacer = new Region();
       HBox.setHgrow(headerSpacer, Priority.ALWAYS);
 
-      Button toggle = Buttons.button(OtherScreenText.DRAWER_UP_ICON, event -> {
+      content.setVisible(false);
+      content.setManaged(false);
+
+      Button toggle = Buttons.button(OtherScreenText.DRAWER_DOWN_ICON, event -> {
                boolean collapsing = content.isManaged();
                content.setVisible(!collapsing);
                content.setManaged(!collapsing);
@@ -259,7 +317,7 @@ public class VisualElements {
             },
             "drawer-toggle");
 
-      toggle.setAccessibleText("Collapse " + title);
+      toggle.setAccessibleText("Expand " + title);
 
       Line drawerBar = new Line(0, 0, width - 8, 0);
       drawerBar.getStyleClass().add("drawer-bar");

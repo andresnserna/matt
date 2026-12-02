@@ -64,8 +64,8 @@ public class ApplicationHome extends BorderPane {
       layout.setTop(title);
 
       VBox sections = new VBox(24,
-            buildSection(ApplicationScreenText.APPLICATIONS_THIS_WEEK, thisWeek, true),
-            buildSection(ApplicationScreenText.APPLICATIONS_LAST_WEEK, lastWeek, true),
+            buildSection(ApplicationScreenText.APPLICATIONS_THIS_WEEK, thisWeek, false),
+            buildSection(ApplicationScreenText.APPLICATIONS_LAST_WEEK, lastWeek, false),
             buildSection(ApplicationScreenText.APPLICATIONS_MORE, older, false));
       sections.setFillWidth(true);
       sections.setMaxWidth(Double.MAX_VALUE);

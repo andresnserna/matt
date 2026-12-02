@@ -91,6 +91,11 @@
    -fx-padding: 0;
 }
 
+.template-empty-state {
+   -fx-font-size: 28px;
+   -fx-text-fill: #B7B7B7;
+}
+
 .template-card-preview-fade {
    -fx-background-color: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.9) 72%, white);
 }
@@ -102,13 +107,19 @@
 }
 
 .new-template-button, .new-application-button {
-   -fx-background-color: #007780;
-   -fx-background-radius: 14px;
+   -fx-background-color: #006D77;
+   -fx-background-radius: 10px;
    -fx-text-fill: white;
-   -fx-font-size: 20px;
+   -fx-icon-color: white;
+   -fx-content-display: right;
+   -fx-graphic-text-gap: 8px;
    -fx-font-style: italic;
-   -fx-padding: 12px 25px;
+   -fx-font-weight: bold;
+   -fx-font-size: 16px;
+   -fx-padding: 9px 20px;
+   -fx-min-width: 118px;
    -fx-cursor: hand;
+   -fx-min-height: 40px;
 }
 
 .new-template-button:hover, .new-application-button:hover {
