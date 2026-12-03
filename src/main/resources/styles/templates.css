@@ -86,7 +86,7 @@
 }
 
 .template-card-preview {
-   -fx-font-size: 37px;
+   -fx-font-size: 24px;
    -fx-text-fill: #B7B7B7;
    -fx-padding: 0;
 }
@@ -178,3 +178,11 @@
 .template-save-button { -fx-background-color: #e29578; }
 .template-save-button:hover { -fx-background-color: #d88162; }
 .template-finish-button:hover { -fx-background-color: #005b63; }
+.template-delete-button {
+   -fx-background-color: transparent;
+   -fx-text-fill: #b94a48;
+   -fx-padding: 10px;
+   -fx-cursor: hand;
+}
+.template-delete-button .ikonli-font-icon { -fx-icon-color: #b94a48; -fx-icon-size: 18px; }
+.template-delete-button:hover { -fx-background-color: rgba(185, 74, 72, 0.12); }

@@ -184,7 +184,7 @@ public class TemplatesHome extends BorderPane {
          }, true);
          String[] words = text.toString().trim().split("\\s+");
          if (words.length == 0 || words[0].isBlank()) return "";
-         return String.join(" ", java.util.Arrays.copyOf(words, Math.min(8, words.length)));
+         return String.join(" ", java.util.Arrays.copyOf(words, Math.min(20, words.length)));
       } catch (java.io.IOException | RuntimeException e) {
          return "";
       }

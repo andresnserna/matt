@@ -327,8 +327,11 @@ public class ApplicationGenerateMaterials extends BorderPane {
       List<Template> templates = new TemplateDAO().getTemplatesForUser(userId);
 
       if (templates.isEmpty()) {
-         Button placeholder = Buttons.buildTemplatePickerCard("No templates available", null, 170, 140, "application-template-card");
-         cards.getChildren().add(placeholder);
+         Label emptyState = new Label("No templates available");
+         emptyState.getStyleClass().add("application-template-empty-state");
+         emptyState.setWrapText(true);
+         emptyState.setMaxWidth(Double.MAX_VALUE);
+         cards.getChildren().add(emptyState);
       } else {
          for (Template template : templates) {
             Button btn = Buttons.buildTemplatePickerCard(

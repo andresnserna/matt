@@ -133,7 +133,35 @@
 
     </dependencies>
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>packaging/icons</directory>
+                <targetPath>images</targetPath>
+                <includes>
+                    <include>matt.png</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>copy-runtime-dependencies-for-jpackage</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>copy-dependencies</goal></goals>
+                        <configuration>
+                            <includeScope>runtime</includeScope>
+                            <outputDirectory>${project.build.directory}/jpackage-deps</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -145,7 +173,7 @@
             <plugin>
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-maven-plugin</artifactId>
-                <version>0.0.6</version>
+                <version>0.0.8</version>
                 <executions>
                     <execution>
                         <!-- Default configuration for running -->
@@ -159,4 +187,86 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <profile>
+            <id>package-windows</id>
+            <activation>
+                <os><family>windows</family></os>
+            </activation>
+            <properties>
+                <jpackage.icon>${project.basedir}/packaging/icons/matt.ico</jpackage.icon>
+                <jpackage.type>exe</jpackage.type>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>create-windows-installer</id>
+                                <phase>package</phase>
+                                <goals><goal>exec</goal></goals>
+                                <configuration>
+                                    <executable>jpackage</executable>
+                                    <arguments>
+                                        <argument>--type</argument><argument>${jpackage.type}</argument>
+                                        <argument>--name</argument><argument>Matt</argument>
+                                        <argument>--app-version</argument><argument>${project.version}</argument>
+                                        <argument>--module-path</argument><argument>${project.build.outputDirectory}</argument>
+                                        <argument>--module-path</argument><argument>${project.build.directory}/jpackage-deps</argument>
+                                        <argument>--module</argument><argument>edu.stedwards.matt/edu.stedwards.matt.Matt</argument>
+                                        <argument>--dest</argument><argument>${project.build.directory}</argument>
+                                        <argument>--icon</argument><argument>${jpackage.icon}</argument>
+                                        <argument>--win-menu</argument>
+                                        <argument>--win-shortcut</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>package-macos</id>
+            <activation>
+                <os><family>mac</family></os>
+            </activation>
+            <properties>
+                <jpackage.icon>${project.basedir}/packaging/icons/matt.icns</jpackage.icon>
+                <jpackage.type>dmg</jpackage.type>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>create-macos-installer</id>
+                                <phase>package</phase>
+                                <goals><goal>exec</goal></goals>
+                                <configuration>
+                                    <executable>jpackage</executable>
+                                    <arguments>
+                                        <argument>--type</argument><argument>${jpackage.type}</argument>
+                                        <argument>--name</argument><argument>Matt</argument>
+                                        <argument>--app-version</argument><argument>${project.version}</argument>
+                                        <argument>--module-path</argument><argument>${project.build.outputDirectory}</argument>
+                                        <argument>--module-path</argument><argument>${project.build.directory}/jpackage-deps</argument>
+                                        <argument>--module</argument><argument>edu.stedwards.matt/edu.stedwards.matt.Matt</argument>
+                                        <argument>--dest</argument><argument>${project.build.directory}</argument>
+                                        <argument>--icon</argument><argument>${jpackage.icon}</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

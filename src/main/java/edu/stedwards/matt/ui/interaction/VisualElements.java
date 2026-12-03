@@ -1,6 +1,11 @@
 package edu.stedwards.matt.ui.interaction;
 
 import java.net.URL;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
@@ -713,16 +718,20 @@ public class VisualElements {
       return logo;
    }
 
-   /** Builds a clickable application card with job and company details. */
-   public static Button buildApplicationListCard(String jobTitle, String companyName, int age, String timeUnit,
-         int fileCount, EventHandler<ActionEvent> onOpen) {
+   /** Builds an application card and shows its stored creation time on the relative-age badge. */
+   public static Button buildApplicationListCard(String jobTitle, String companyName, String dateAdded,
+         int fallbackAge, String fallbackUnit, int fileCount, EventHandler<ActionEvent> onOpen) {
       Label title = new Label(safe(jobTitle)); title.getStyleClass().add("application-card-title");
       Label company = new Label(safe(companyName)); company.getStyleClass().add("application-card-company");
-      VBox details = new VBox(8, title, new HBox(16, company, buildFileCountBadge(fileCount)));
+      VBox details = new VBox(8, title, company);
+      // VBox details = new VBox(8, title, new HBox(16, company, buildFileCountBadge(fileCount)));
       Region spacer = new Region(); HBox.setHgrow(spacer, Priority.ALWAYS);
       FontIcon arrow = new FontIcon(ApplicationScreenText.APPLICATION_CARD_OPEN_ICON);
       arrow.getStyleClass().add("application-card-arrow-icon");
-      HBox cardContent = new HBox(18, details, spacer, buildRelativeTimeLabel(age, timeUnit, true), arrow);
+      Label relativeTime = dateAdded != null && !dateAdded.isBlank()
+            ? buildRelativeTimeLabel(dateAdded)
+            : buildRelativeTimeLabel(fallbackAge, fallbackUnit, true);
+      HBox cardContent = new HBox(18, details, spacer, relativeTime, arrow);
       cardContent.setAlignment(Pos.CENTER_LEFT);
       cardContent.setMaxWidth(Double.MAX_VALUE);
       Button card = new Button();
@@ -752,8 +761,16 @@ public class VisualElements {
             + ", nice_to_have_present=" + hasContent(niceToHave)
             + ", benefits_present=" + hasContent(benefits) + ".");
       VBox content = new VBox(14);
-      Label heading = new Label(safe(title) + "  –  " + safe(location)); heading.getStyleClass().add("job-detail-title");
-      Label companyLabel = new Label(safe(company)); companyLabel.getStyleClass().add("job-detail-company");
+      Label heading = new Label(safe(title) + "  –  " + safe(location));
+      heading.setWrapText(true);
+      heading.setMinWidth(0);
+      heading.setMaxWidth(Double.MAX_VALUE);
+      heading.getStyleClass().add("job-detail-title");
+      Label companyLabel = new Label(safe(company));
+      companyLabel.setWrapText(true);
+      companyLabel.setMinWidth(0);
+      companyLabel.setMaxWidth(Double.MAX_VALUE);
+      companyLabel.getStyleClass().add("job-detail-company");
       Label pay = new Label(safe(payRange)); pay.getStyleClass().add("job-detail-pay");
       content.getChildren().addAll(heading, companyLabel, pay);
       addDetailSection(content, "Responsibilities", responsibilities);
@@ -822,9 +839,42 @@ public class VisualElements {
    }
 
    private static Label buildRelativeTimeLabel(int age, String unit, boolean compact) {
-      Label timeLabel = new Label(age + " " + safe(unit) + (age == 1 ? "" : "s") + " ago");
+      String timeText = safe(unit).isBlank()
+            ? "Time unavailable"
+            : age + safe(unit) + (compact || age == 1 ? "" : "s") + " ago";
+      Label timeLabel = new Label(timeText);
       timeLabel.getStyleClass().add("relative-time-label");
       return timeLabel;
+   }
+
+   private static Label buildRelativeTimeLabel(String dateAdded) {
+      Label timeLabel = new Label(formatRelativeTime(dateAdded));
+      timeLabel.getStyleClass().add("relative-time-label");
+      return timeLabel;
+   }
+
+   private static String formatRelativeTime(String dateAdded) {
+      try {
+         String normalized = dateAdded.trim().replace(' ', 'T');
+         Instant createdAt;
+         try {
+            createdAt = Instant.parse(normalized);
+         } catch (DateTimeParseException ignored) {
+            createdAt = LocalDateTime.parse(normalized).toInstant(ZoneOffset.UTC);
+         }
+
+         long seconds = Math.max(0, Duration.between(createdAt, Instant.now()).getSeconds());
+         if (seconds < 60) return seconds + "s ago";
+         long minutes = seconds / 60;
+         if (minutes < 60) return minutes + "m ago";
+         long hours = minutes / 60;
+         if (hours < 24) return hours + "h ago";
+         long days = hours / 24;
+         if (days < 7) return days + "d ago";
+         return (days / 7) + "w ago";
+      } catch (DateTimeParseException | NullPointerException exception) {
+         return "Time unavailable";
+      }
    }
 
    private static VBox detailSection(String title, String content) {

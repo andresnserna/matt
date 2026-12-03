@@ -29,7 +29,12 @@ import org.kordamp.ikonli.javafx.FontIcon;
 /** Displays saved applications grouped by when they were added. */
 public class ApplicationHome extends BorderPane {
    public record ApplicationSummary(String jobTitle, String companyName, int age, String timeUnit,
-          int fileCount, int jobId) { }
+          int fileCount, int jobId, String dateAdded) {
+      public ApplicationSummary(String jobTitle, String companyName, int age, String timeUnit,
+            int fileCount, int jobId) {
+         this(jobTitle, companyName, age, timeUnit, fileCount, jobId, null);
+      }
+   }
 
    private List<ApplicationSummary> thisWeek;
    private List<ApplicationSummary> lastWeek;
@@ -93,7 +98,7 @@ public class ApplicationHome extends BorderPane {
       int userId = currentUserId();
       List<JobPosting> jobs = new JobDAO().getRecentJobsForUser(userId, 100);
 
-      // 2. Sort them into the `thisWeek`, `lastWeek`, and `older` lists based on their timestamp.
+      // 2. Carry each saved creation timestamp through to its existing application card.
       List<ApplicationSummary> thisWeek = new ArrayList<>();
       List<ApplicationSummary> lastWeek = new ArrayList<>();
       List<ApplicationSummary> older = new ArrayList<>();
@@ -101,7 +106,7 @@ public class ApplicationHome extends BorderPane {
          ApplicationSummary summary = new ApplicationSummary(
                job.getJobTitle() != null ? job.getJobTitle() : "",
                job.getCompanyName() != null ? job.getCompanyName() : "",
-               0, "", 0, job.getJobpostId());
+               0, "", 0, job.getJobpostId(), job.getDateAdded());
          thisWeek.add(summary);
       }
       this.thisWeek = thisWeek;
@@ -159,8 +164,9 @@ public class ApplicationHome extends BorderPane {
       for (ApplicationSummary application : applications) {
          // WIRE UP THE CARD CLICK DIRECTLY TO THE NAVIGATION METHOD
          Node card = VisualElements.buildApplicationListCard(
-               application.jobTitle(), application.companyName(), application.age(), application.timeUnit(),
-               application.fileCount(), event -> handleApplicationCardSelected(application, application.jobId()));
+               application.jobTitle(), application.companyName(), application.dateAdded(), application.age(),
+               application.timeUnit(), application.fileCount(),
+               event -> handleApplicationCardSelected(application, application.jobId()));
                
          cards.getChildren().add(card);
       }

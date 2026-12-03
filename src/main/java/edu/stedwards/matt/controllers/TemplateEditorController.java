@@ -67,6 +67,12 @@ public class TemplateEditorController {
         }
     }
 
+    /** Coordinates deletion of a saved template through the storage service. TODO: JAVI implement deletion flow. */
+    public boolean deleteTemplate(Template template) {
+        // TODO: JAVI
+        return false;
+    }
+
     /**
      * Checks the HTML content and returns a list of any [bracketed] fields
      * that were not filled by the AI or user.

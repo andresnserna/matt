@@ -53,6 +53,12 @@ public class TemplateDAO {
         }
     }
 
+    /** Deletes a template row only when it belongs to the supplied user. TODO: JAVI implement the DELETE query. */
+    public boolean deleteTemplate(int templateId, int userId) {
+        // TODO: JAVI
+        return false;
+    }
+
     /** Fetch template buttons available to a user from the template table. */
     public List<Template> getTemplatesForUser(int userId) {
         String sql = "SELECT template_id, folder_id, user_id, template_name, filename_suffix, file_loc FROM template WHERE user_id = ?";

@@ -15,6 +15,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import javafx.scene.image.Image;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -55,13 +56,17 @@ import edu.stedwards.matt.ui.layouts.template.TemplatesUploadOrNew;
 import fr.brouillard.oss.cssfx.CSSFX;
 
 public class Matt extends Application {
-    private static final boolean PREVIEW_LAYOUTS = true;
+    private static final boolean PREVIEW_LAYOUTS = false;
 
     private record PreviewScreen(String name, Supplier<Node> factory) {
     }
 
     @Override
     public void start(Stage stage) {
+        var windowIcon = Matt.class.getResource("/images/matt.png");
+        if (windowIcon != null) {
+            stage.getIcons().add(new Image(windowIcon.toExternalForm()));
+        }
         if (PREVIEW_LAYOUTS) {
             startLayoutPreview(stage);
         } else {
