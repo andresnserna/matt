@@ -129,6 +129,12 @@
     -fx-effect: dropshadow(gaussian, rgba(0, 109, 119, 0.35), 5, 0.2, 0, 0);
 }
 
+.application-template-empty-state {
+    -fx-font-size: 20px;
+    -fx-text-fill: #668A8C;
+    -fx-padding: 8px;
+}
+
 .application-card-arrow {
     -fx-background-color: transparent;
     -fx-padding: 3px;

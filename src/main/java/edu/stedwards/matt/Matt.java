@@ -15,6 +15,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import javafx.scene.image.Image;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -27,6 +28,7 @@ import javafx.collections.FXCollections;
 import edu.stedwards.matt.models.entity.AwardsCerts;
 import edu.stedwards.matt.models.entity.Education;
 import edu.stedwards.matt.models.entity.Experience;
+import edu.stedwards.matt.models.entity.JobPosting;
 import edu.stedwards.matt.models.entity.Projects;
 import edu.stedwards.matt.models.entity.Skill;
 import edu.stedwards.matt.models.entity.Websites;
@@ -39,10 +41,13 @@ import edu.stedwards.matt.ui.layouts.onboarding.OnboardingOverviewStep;
 import edu.stedwards.matt.ui.layouts.onboarding.OnboardingStepLayout;
 import edu.stedwards.matt.ui.layouts.onboarding.OnboardingUploadStep;
 import edu.stedwards.matt.ui.layouts.onboarding.OnboardingWelcome;
+import edu.stedwards.matt.ui.layouts.onboarding.OnboardingSetup;
 import edu.stedwards.matt.ui.layouts.other.LoginLayout;
 import edu.stedwards.matt.ui.layouts.other.MainLayout;
-// import edu.stedwards.matt.ui.layouts.other.StartLayout;
+import edu.stedwards.matt.ui.layouts.other.StartLayout;
 import edu.stedwards.matt.ui.layouts.other.SettingsLayout;
+import edu.stedwards.matt.ui.layouts.other.EverythingLayout;
+import edu.stedwards.matt.ui.layouts.myinfo.MyInfoLayout;
 import edu.stedwards.matt.ui.layouts.template.TemplatesHome;
 import edu.stedwards.matt.ui.layouts.template.TemplatesEditor;
 import edu.stedwards.matt.controllers.TemplateEditorController;
@@ -58,6 +63,10 @@ public class Matt extends Application {
 
     @Override
     public void start(Stage stage) {
+        var windowIcon = Matt.class.getResource("/images/matt.png");
+        if (windowIcon != null) {
+            stage.getIcons().add(new Image(windowIcon.toExternalForm()));
+        }
         if (PREVIEW_LAYOUTS) {
             startLayoutPreview(stage);
         } else {
@@ -96,8 +105,10 @@ public class Matt extends Application {
 
     private void startLayoutPreview(Stage stage) {
         List<PreviewScreen> screens = List.of(
+                // new PreviewScreen("Startup", () -> new StartLayout("your workspace")),
                 new PreviewScreen("Login", LoginLayout::new),
                 new PreviewScreen("Onboarding - Welcome", OnboardingWelcome::new),
+                new PreviewScreen("Onboarding - Setup", OnboardingSetup::new),
                 new PreviewScreen("Onboarding - Resume Upload", OnboardingUploadStep::new),
                 new PreviewScreen("Onboarding - Personal Info", OnboardingEnterInfo::new),
                 new PreviewScreen("Onboarding - Education", () -> onboardingStep(
@@ -123,7 +134,9 @@ public class Matt extends Application {
                 new PreviewScreen("Main - Applications - Confirm Fields",
                         () -> mainShell(ApplicationConfirmFields::new)),
                 new PreviewScreen("Main - Applications - Final Overview / Application Page",
-                        () -> mainShell(() -> new ApplicationGenerateMaterials(0))),
+                        () -> mainShell(() -> new ApplicationGenerateMaterials(previewJob()))),
+                new PreviewScreen("Main - My Info", () -> mainShell(MyInfoLayout::new)),
+                new PreviewScreen("UI Components", EverythingLayout::new),
                 new PreviewScreen("Main - Settings", () -> mainShell(SettingsLayout::new)));
 
         int[] currentIndex = { 0 };
@@ -182,6 +195,19 @@ public class Matt extends Application {
                         new ApplicationHome.ApplicationSummary("Product Analyst", "Google", 1, "d", 1, 0)),
                 List.of(new ApplicationHome.ApplicationSummary("Entry Level Developer", "Oracle", 1, "w", 1, 0)),
                 List.of(), null, null);
+    }
+
+    private JobPosting previewJob() {
+        JobPosting job = new JobPosting();
+        job.setJobTitle("Software Engineer");
+        job.setCompanyName("Acrisure");
+        job.setLocation("Austin, TX");
+        job.setResponsibilities("Build and maintain customer-facing software.");
+        job.setRequirements("Java, SQL, and experience working on a team.");
+        job.setNiceToHave("JavaFX experience.");
+        job.setBenefits("Health insurance and paid time off.");
+        job.setDateAdded(java.time.LocalDate.now().toString());
+        return job;
     }
 
     private Node onboardingStep(Consumer<OnboardingStepLayout> setup) {

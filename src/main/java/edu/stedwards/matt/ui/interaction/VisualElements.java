@@ -1,10 +1,19 @@
 package edu.stedwards.matt.ui.interaction;
 
 import java.net.URL;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
@@ -25,6 +34,7 @@ import edu.stedwards.matt.ui.labels.LoginScreenText;
 import edu.stedwards.matt.ui.labels.MainScreenText;
 import edu.stedwards.matt.ui.labels.OnboardingScreenText;
 import edu.stedwards.matt.ui.labels.OtherScreenText;
+import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
@@ -68,6 +78,65 @@ public class VisualElements {
          throw new IllegalArgumentException("Sidebar width must be greater than 16 pixels");
       }
       this.sidebarWidth = sidebarWidth;
+   }
+
+   /** Shows a reusable Swing message dialog and runs the optional action after it closes. */
+   public static void showMessageDialog(
+         Node source, String message, String title, int messageType, Runnable action) {
+      showSwingPopup(source,
+            () -> JOptionPane.showMessageDialog(null, message, title, messageType),
+            action);
+   }
+
+   /** Shows a reusable JOptionPane error popup with the requested popup type and message. */
+   public static void showErrorPopup(Node source, int popupType, String message) {
+      showMessageDialog(source, message, "Error", popupType, null);
+   }
+
+   /** Adds the underlying failure detail to a screen-specific error message and displays it. */
+   public static void handleErrorPopup(Node source, Throwable error, int popupType, String message) {
+      String detail = error == null || error.getMessage() == null || error.getMessage().isBlank()
+            ? "" : "\n\n" + error.getMessage();
+      showErrorPopup(source, popupType, message + detail);
+   }
+
+   /** Shows a reusable Swing confirmation dialog and passes its selected option to the action. */
+   public static void showConfirmDialog(
+         Node source, String message, String title, int optionType, int messageType, IntConsumer action) {
+      int[] selectedOption = {JOptionPane.CLOSED_OPTION};
+      showSwingPopup(source,
+            () -> selectedOption[0] = JOptionPane.showConfirmDialog(
+                  null, message, title, optionType, messageType),
+            action == null ? null : () -> action.accept(selectedOption[0]));
+   }
+
+   /** Runs a Swing popup on the Swing thread while disabling and then restoring its JavaFX scene. */
+   private static void showSwingPopup(Node source, Runnable showPopup, Runnable afterPopup) {
+      Node sceneRoot = source == null || source.getScene() == null ? null : source.getScene().getRoot();
+      if (sceneRoot != null) {
+         sceneRoot.setDisable(true);
+      }
+
+      SwingUtilities.invokeLater(() -> {
+         boolean[] completed = {false};
+         try {
+            showPopup.run();
+            completed[0] = true;
+         } catch (RuntimeException exception) {
+            exception.printStackTrace();
+         } finally {
+            if (sceneRoot != null || (completed[0] && afterPopup != null)) {
+               Platform.runLater(() -> {
+                  if (sceneRoot != null) {
+                     sceneRoot.setDisable(false);
+                  }
+                  if (completed[0] && afterPopup != null) {
+                     afterPopup.run();
+                  }
+               });
+            }
+         }
+      });
    }
    
    /** A reusable scroll pane with a styled scrollbar and resizable content. */
@@ -164,19 +233,19 @@ public class VisualElements {
       // menuButtons.getChildren().addAll(homeButton, templatesButton, applicationsButton, myInfoButton, settingsButton);
       menuButtons.getChildren().addAll(templatesButton, applicationsButton, myInfoButton, settingsButton);
 
-      VBox recentApplicationsContent = new VBox();
-      VBox recentApplicationsDrawer = collapsableDrawer(
-            OtherScreenText.PLACEHOLDER_TITLE,
-            recentApplicationsContent,
-            "sidebar-recent-items",
-            getSidebarWidth());
+      // VBox recentApplicationsContent = new VBox();
+      // VBox recentApplicationsDrawer = collapsableDrawer(
+      //       OtherScreenText.PLACEHOLDER_TITLE,
+      //       recentApplicationsContent,
+      //       "sidebar-recent-items",
+      //       getSidebarWidth());
 
-      VBox recentMaterialsContent = new VBox();
-      VBox recentMaterialsDrawer = collapsableDrawer(
-            OtherScreenText.PLACEHOLDER_TITLE,
-            recentMaterialsContent,
-            "sidebar-menu-items",
-            getSidebarWidth());
+      // VBox recentMaterialsContent = new VBox();
+      // VBox recentMaterialsDrawer = collapsableDrawer(
+      //       OtherScreenText.PLACEHOLDER_TITLE,
+      //       recentMaterialsContent,
+      //       "sidebar-menu-items",
+      //       getSidebarWidth());
 
       Region spacer = new Region();
       VBox.setVgrow(spacer, Priority.ALWAYS);
@@ -198,12 +267,15 @@ public class VisualElements {
 
       sideBar.getChildren().addAll(
          menuButtons, 
-         recentMaterialsDrawer, recentApplicationsDrawer, 
+         // recentMaterialsDrawer, recentApplicationsDrawer, 
          spacer, 
          footer
       );
 
-      List<Node> sideBarItems = List.of(menuButtons, recentMaterialsDrawer, recentApplicationsDrawer, versionLabel);
+      List<Node> sideBarItems = List.of(
+         menuButtons, 
+         // recentMaterialsDrawer, recentApplicationsDrawer, 
+         versionLabel);
 
       toggle.setOnAction(event -> {
          boolean collapsing = sideBar.getPrefWidth() > COLLAPSED_SIDEBAR_WIDTH;
@@ -232,7 +304,7 @@ public class VisualElements {
       }
    }
 
-   /** Creates an expanded-by-default drawer that collapses vertically. */
+   /** Creates a collapsed-by-default drawer that expands and collapses vertically. */
    public VBox collapsableDrawer(String title, Node content, String styleClass, double parentContainerWidth){
       Objects.requireNonNull(title, "title");
       Objects.requireNonNull(content, "content");
@@ -245,7 +317,10 @@ public class VisualElements {
       Region headerSpacer = new Region();
       HBox.setHgrow(headerSpacer, Priority.ALWAYS);
 
-      Button toggle = Buttons.button(OtherScreenText.DRAWER_UP_ICON, event -> {
+      content.setVisible(false);
+      content.setManaged(false);
+
+      Button toggle = Buttons.button(OtherScreenText.DRAWER_DOWN_ICON, event -> {
                boolean collapsing = content.isManaged();
                content.setVisible(!collapsing);
                content.setManaged(!collapsing);
@@ -259,7 +334,7 @@ public class VisualElements {
             },
             "drawer-toggle");
 
-      toggle.setAccessibleText("Collapse " + title);
+      toggle.setAccessibleText("Expand " + title);
 
       Line drawerBar = new Line(0, 0, width - 8, 0);
       drawerBar.getStyleClass().add("drawer-bar");
@@ -655,16 +730,20 @@ public class VisualElements {
       return logo;
    }
 
-   /** Builds a clickable application card with job and company details. */
-   public static Button buildApplicationListCard(String jobTitle, String companyName, int age, String timeUnit,
-         int fileCount, EventHandler<ActionEvent> onOpen) {
+   /** Builds an application card and shows its stored creation time on the relative-age badge. */
+   public static Button buildApplicationListCard(String jobTitle, String companyName, String dateAdded,
+         int fallbackAge, String fallbackUnit, int fileCount, EventHandler<ActionEvent> onOpen) {
       Label title = new Label(safe(jobTitle)); title.getStyleClass().add("application-card-title");
       Label company = new Label(safe(companyName)); company.getStyleClass().add("application-card-company");
-      VBox details = new VBox(8, title, new HBox(16, company, buildFileCountBadge(fileCount)));
+      VBox details = new VBox(8, title, company);
+      // VBox details = new VBox(8, title, new HBox(16, company, buildFileCountBadge(fileCount)));
       Region spacer = new Region(); HBox.setHgrow(spacer, Priority.ALWAYS);
       FontIcon arrow = new FontIcon(ApplicationScreenText.APPLICATION_CARD_OPEN_ICON);
       arrow.getStyleClass().add("application-card-arrow-icon");
-      HBox cardContent = new HBox(18, details, spacer, buildRelativeTimeLabel(age, timeUnit, true), arrow);
+      Label relativeTime = dateAdded != null && !dateAdded.isBlank()
+            ? buildRelativeTimeLabel(dateAdded)
+            : buildRelativeTimeLabel(fallbackAge, fallbackUnit, true);
+      HBox cardContent = new HBox(18, details, spacer, relativeTime, arrow);
       cardContent.setAlignment(Pos.CENTER_LEFT);
       cardContent.setMaxWidth(Double.MAX_VALUE);
       Button card = new Button();
@@ -694,8 +773,16 @@ public class VisualElements {
             + ", nice_to_have_present=" + hasContent(niceToHave)
             + ", benefits_present=" + hasContent(benefits) + ".");
       VBox content = new VBox(14);
-      Label heading = new Label(safe(title) + "  –  " + safe(location)); heading.getStyleClass().add("job-detail-title");
-      Label companyLabel = new Label(safe(company)); companyLabel.getStyleClass().add("job-detail-company");
+      Label heading = new Label(safe(title) + "  –  " + safe(location));
+      heading.setWrapText(true);
+      heading.setMinWidth(0);
+      heading.setMaxWidth(Double.MAX_VALUE);
+      heading.getStyleClass().add("job-detail-title");
+      Label companyLabel = new Label(safe(company));
+      companyLabel.setWrapText(true);
+      companyLabel.setMinWidth(0);
+      companyLabel.setMaxWidth(Double.MAX_VALUE);
+      companyLabel.getStyleClass().add("job-detail-company");
       Label pay = new Label(safe(payRange)); pay.getStyleClass().add("job-detail-pay");
       content.getChildren().addAll(heading, companyLabel, pay);
       addDetailSection(content, "Responsibilities", responsibilities);
@@ -764,9 +851,42 @@ public class VisualElements {
    }
 
    private static Label buildRelativeTimeLabel(int age, String unit, boolean compact) {
-      Label timeLabel = new Label(age + " " + safe(unit) + (age == 1 ? "" : "s") + " ago");
+      String timeText = safe(unit).isBlank()
+            ? "Time unavailable"
+            : age + safe(unit) + (compact || age == 1 ? "" : "s") + " ago";
+      Label timeLabel = new Label(timeText);
       timeLabel.getStyleClass().add("relative-time-label");
       return timeLabel;
+   }
+
+   private static Label buildRelativeTimeLabel(String dateAdded) {
+      Label timeLabel = new Label(formatRelativeTime(dateAdded));
+      timeLabel.getStyleClass().add("relative-time-label");
+      return timeLabel;
+   }
+
+   private static String formatRelativeTime(String dateAdded) {
+      try {
+         String normalized = dateAdded.trim().replace(' ', 'T');
+         Instant createdAt;
+         try {
+            createdAt = Instant.parse(normalized);
+         } catch (DateTimeParseException ignored) {
+            createdAt = LocalDateTime.parse(normalized).toInstant(ZoneOffset.UTC);
+         }
+
+         long seconds = Math.max(0, Duration.between(createdAt, Instant.now()).getSeconds());
+         if (seconds < 60) return seconds + "s ago";
+         long minutes = seconds / 60;
+         if (minutes < 60) return minutes + "m ago";
+         long hours = minutes / 60;
+         if (hours < 24) return hours + "h ago";
+         long days = hours / 24;
+         if (days < 7) return days + "d ago";
+         return (days / 7) + "w ago";
+      } catch (DateTimeParseException | NullPointerException exception) {
+         return "Time unavailable";
+      }
    }
 
    private static VBox detailSection(String title, String content) {

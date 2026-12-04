@@ -17,6 +17,7 @@ import edu.stedwards.matt.services.ApplicationScoreService;
 import edu.stedwards.matt.services.TemplateService;
 import edu.stedwards.matt.ui.TextStyles;
 import edu.stedwards.matt.ui.interaction.Buttons;
+import edu.stedwards.matt.ui.interaction.LoadingDialog;
 import edu.stedwards.matt.ui.interaction.VisualElements;
 import edu.stedwards.matt.ui.labels.ApplicationScreenText;
 import javafx.beans.binding.Bindings;
@@ -34,17 +35,17 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
+import javax.swing.JOptionPane;
 
 /** Application details and template selection screen. */
 public class ApplicationGenerateMaterials extends BorderPane {
 
-   // Promoted to instance variable so your database method can update its text
    private Text company;
 
    // The saved job-posting record (parsed + confirmed by the upload flow).
    private JobPosting job;
    private Label started;
-   private final Label generationStatus = new Label();
+   private final LoadingDialog loadingDialog = new LoadingDialog();
 
    /** Build the generate screen from a saved JobPosting record. */
    public ApplicationGenerateMaterials(JobPosting job) {
@@ -184,17 +185,17 @@ public class ApplicationGenerateMaterials extends BorderPane {
    /** Send the job, user, and selected template data with a prompt to fill its dynamic fields, then generate the application material. */
    public void handleTemplateSelected(Template template, Button selectedButton) {
       if (template == null || job == null) {
-         generationStatus.setText("A saved template and job posting are required.");
+         VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE, ApplicationScreenText.ERR_MSG_DOCUMENT_GENERATION);
          return;
       }
       var signedInUser = OnboardingSession.getInstance().getUserProfile();
       if (signedInUser == null || signedInUser.getUserID() <= 0) {
-         generationStatus.setText("Sign in before generating application materials.");
+         VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE, ApplicationScreenText.ERR_MSG_DOCUMENT_GENERATION);
          return;
       }
 
       JobPosting selectedJob = job;
-      generationStatus.setText("Generating your document…");
+      loadingDialog.show(getScene().getWindow(), "Generating your document…");
       selectedButton.setDisable(true);
       Task<Path> task = new Task<>() {
          @Override protected Path call() throws Exception {
@@ -205,15 +206,16 @@ public class ApplicationGenerateMaterials extends BorderPane {
          }
       };
       task.setOnSucceeded(event -> {
+         loadingDialog.close();
          selectedButton.setDisable(false);
-         generationStatus.setText("Saved PDF to " + task.getValue());
       });
       task.setOnFailed(event -> {
+         loadingDialog.close();
          selectedButton.setDisable(false);
          Throwable error = task.getException();
-         generationStatus.setText("Could not generate document: "
-               + (error != null ? error.getMessage() : "unknown error"));
          if (error != null) error.printStackTrace();
+         VisualElements.handleErrorPopup(this, error, JOptionPane.ERROR_MESSAGE,
+               ApplicationScreenText.ERR_MSG_DOCUMENT_GENERATION);
       });
       Thread worker = new Thread(task, "application-document-generation");
       worker.setDaemon(true);
@@ -248,9 +250,7 @@ public class ApplicationGenerateMaterials extends BorderPane {
       VBox templatePanel = buildTemplatePanel();
       templatePanel.setMinWidth(0);
       templatePanel.setMaxWidth(Double.MAX_VALUE);
-      generationStatus.setWrapText(true);
-      generationStatus.getStyleClass().add("relative-time-label");
-      VBox generate = new VBox(16, generateHeading, templatePanel, generationStatus);
+      VBox generate = new VBox(16, generateHeading, templatePanel);
       generate.setMinWidth(0);
       generate.setMaxWidth(Double.MAX_VALUE);
       VBox.setVgrow(templatePanel, Priority.ALWAYS);
@@ -327,8 +327,11 @@ public class ApplicationGenerateMaterials extends BorderPane {
       List<Template> templates = new TemplateDAO().getTemplatesForUser(userId);
 
       if (templates.isEmpty()) {
-         Button placeholder = Buttons.buildTemplatePickerCard("No templates available", null, 170, 140, "application-template-card");
-         cards.getChildren().add(placeholder);
+         Label emptyState = new Label("No templates available");
+         emptyState.getStyleClass().add("application-template-empty-state");
+         emptyState.setWrapText(true);
+         emptyState.setMaxWidth(Double.MAX_VALUE);
+         cards.getChildren().add(emptyState);
       } else {
          for (Template template : templates) {
             Button btn = Buttons.buildTemplatePickerCard(

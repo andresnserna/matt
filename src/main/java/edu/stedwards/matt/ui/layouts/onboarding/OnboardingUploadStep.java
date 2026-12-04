@@ -12,9 +12,11 @@ import edu.stedwards.matt.models.entity.User;
 import edu.stedwards.matt.ui.TextStyles;
 import edu.stedwards.matt.ui.interaction.Buttons;
 import edu.stedwards.matt.ui.interaction.Inputs;
+import edu.stedwards.matt.ui.interaction.LoadingDialog;
 import edu.stedwards.matt.ui.interaction.VisualElements;
 import edu.stedwards.matt.ui.labels.OnboardingScreenText;
 import javafx.event.ActionEvent;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -26,8 +28,10 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.TextFlow;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
+import javax.swing.JOptionPane;
 
 public class OnboardingUploadStep extends BorderPane {
+   private final LoadingDialog loadingDialog = new LoadingDialog();
    private Path selectedResume;
    private final TextField apiKeyField = Inputs.inputField(
          "XXXXX - XXXXX - XXXXX - XXXXX", 200, 200, "resume-upload-api-key");
@@ -48,7 +52,14 @@ public class OnboardingUploadStep extends BorderPane {
             "Supported résumé files", "*.docx", "*.pdf", "*.txt", "*.rtf"));
 
       Window owner = getScene() == null ? null : getScene().getWindow();
-      File file = chooser.showOpenDialog(owner);
+      File file;
+      try {
+         file = chooser.showOpenDialog(owner);
+      } catch (RuntimeException error) {
+         VisualElements.handleErrorPopup(this, error, JOptionPane.ERROR_MESSAGE,
+               OnboardingScreenText.ERR_MSG_RESUME_CHOOSER);
+         return;
+      }
       if (file == null) {
          return;
       }
@@ -108,18 +119,7 @@ public class OnboardingUploadStep extends BorderPane {
 
    /** Parse the resume (if selected), store API key, and route to Personal Info before the wizard steps. */
    public void handleNext() {
-      Map<String, String> parsedData = null;
-
-      // If they uploaded a file, send it to the AI parser
-      if (selectedResume != null) {
-         System.out.println("Extracting and parsing resume via AI. This may take a few seconds...");
-         ProfileController profileController = new ProfileController();
-         parsedData = profileController.uploadResumeFile(selectedResume.toString());
-      } else {
-         System.out.println("No resume selected. Proceeding to manual entry.");
-      }
-
-      // Persist optional Ollama API key into the active session user
+      // Persist optional Ollama API key before parsing starts.
       String apiKey = getOllamaApiKey();
       if (apiKey != null && !apiKey.isBlank()) {
          User sessionUser = OnboardingSession.getInstance().getUserProfile();
@@ -128,18 +128,48 @@ public class OnboardingUploadStep extends BorderPane {
          }
       }
 
-      final Map<String, String> finalParsedData = parsedData;
+      if (selectedResume == null) {
+         continueToPersonalInfo(null);
+         return;
+      }
 
-      // Capture the Scene before detaching this screen so the callback can still swap the root
+      Path resume = selectedResume;
+      Button nextButton = (Button) ((HBox) getBottom()).getChildren().get(0);
+      nextButton.setDisable(true);
+      loadingDialog.show(getScene().getWindow(), "Reading your résumé…");
+      Task<Map<String, String>> task = new Task<>() {
+         @Override protected Map<String, String> call() {
+            Map<String, String> parsed = new ProfileController().uploadResumeFile(resume.toString());
+            if (parsed == null || parsed.isEmpty()) {
+               throw new IllegalStateException("No résumé data was returned by the parser.");
+            }
+            return parsed;
+         }
+      };
+      task.setOnSucceeded(event -> {
+         loadingDialog.close();
+         nextButton.setDisable(false);
+         continueToPersonalInfo(task.getValue());
+      });
+      // Resume parsing and extraction failures are shown as an error dialog; manual entry remains available.
+      task.setOnFailed(event -> {
+         loadingDialog.close();
+         nextButton.setDisable(false);
+         VisualElements.handleErrorPopup(this, task.getException(), JOptionPane.ERROR_MESSAGE,
+               OnboardingScreenText.ERR_MSG_RESUME_READ);
+      });
+      new Thread(task, "resume-parser").start();
+   }
+
+   private void continueToPersonalInfo(Map<String, String> parsedData) {
+      // Capture the Scene before detaching this screen so the callback can still swap the root.
       final javafx.scene.Scene activeScene = getScene();
-
-      // Navigate to the Personal Info step first, then hand off to OnboardingStepLayout
       OnboardingEnterInfo personalInfoStep = new OnboardingEnterInfo(() -> {
          OnboardingStepController stepController = new OnboardingStepController();
          OnboardingStepLayout wizardLayout = new OnboardingStepLayout(stepController);
 
-         if (finalParsedData != null && !finalParsedData.isEmpty()) {
-            wizardLayout.populateAllFromParsedData(finalParsedData);
+         if (parsedData != null && !parsedData.isEmpty()) {
+            wizardLayout.populateAllFromParsedData(parsedData);
          }
 
          if (activeScene != null) {

@@ -133,6 +133,17 @@ public class OllamaService {
         }
     }
 
+    /**
+     * Check from the onboarding setup Next action whether Ollama is running and reachable.
+     * Return false when the check fails so the setup screen can show an error popup and
+     * remain on the current screen instead of navigating to résumé upload.
+     * TODO: JAVI implement the setup readiness check using the Ollama backend.
+     */
+    public boolean checkSetupCanContinue() {
+        // TODO: JAVI implement this check.
+        return false;
+    }
+
     /** Starts the Ollama server process if it is not already running. */
     public boolean ensureRunning() {
         if (isRunning()) {

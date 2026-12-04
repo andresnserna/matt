@@ -11,13 +11,13 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
-import javafx.scene.control.Alert;
-import javafx.scene.control.ButtonType;
 import javafx.scene.web.HTMLEditor;
 import javafx.stage.Stage;
+import edu.stedwards.matt.ui.interaction.VisualElements;
+import edu.stedwards.matt.ui.labels.TemplatesScreenText;
+import javax.swing.JOptionPane;
 
 public class TemplateEditorController {
 
@@ -48,9 +48,11 @@ public class TemplateEditorController {
         try {
             String content = storageService.loadTemplateFile(fileLoc);
             htmlEditor.setHtmlText(content);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             System.err.println("Failed to load template from file: " + e.getMessage());
-            htmlEditor.setHtmlText("<p><i>Error loading template file.</i></p>");
+            VisualElements.handleErrorPopup(htmlEditor, e, JOptionPane.ERROR_MESSAGE,
+                    TemplatesScreenText.ERR_MSG_TEMPLATE_LOAD);
+            htmlEditor.setHtmlText("");
         }
     }
 
@@ -61,10 +63,18 @@ public class TemplateEditorController {
             storageService.saveTemplate(template, htmlContent);
             System.out.println("Template saved successfully!");
             return true;
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             System.err.println("Failed to save template: " + e.getMessage());
+            VisualElements.handleErrorPopup(htmlEditor, e, JOptionPane.ERROR_MESSAGE,
+                    TemplatesScreenText.ERR_MSG_TEMPLATE_SAVE);
             return false;
         }
+    }
+
+    /** Coordinates deletion of a saved template through the storage service. TODO: JAVI implement deletion flow. */
+    public boolean deleteTemplate(Template template) {
+        // TODO: JAVI
+        return false;
     }
 
     /**
@@ -128,7 +138,8 @@ public class TemplateEditorController {
             return savedPdf;
         } catch (IOException e) {
             System.err.println("Failed to export PDF: " + e.getMessage());
-            showExportErrorAlert(e.getMessage());
+            VisualElements.handleErrorPopup(null, e, JOptionPane.ERROR_MESSAGE,
+                    TemplatesScreenText.ERR_MSG_TEMPLATE_EXPORT);
             return null;
         }
     }
@@ -163,7 +174,8 @@ public class TemplateEditorController {
             showExportSuccessAlert(savedPdf);
         } catch (IOException e) {
             System.err.println("Failed to export PDF: " + e.getMessage());
-            showExportErrorAlert(e.getMessage());
+            VisualElements.handleErrorPopup(null, e, JOptionPane.ERROR_MESSAGE,
+                    TemplatesScreenText.ERR_MSG_TEMPLATE_EXPORT);
         }
     }
 
@@ -183,28 +195,16 @@ public class TemplateEditorController {
             return true;
         }
         System.out.println("Validation warning — unfilled template fields: " + missingFields);
-        Alert warning = new Alert(Alert.AlertType.CONFIRMATION);
-        warning.setTitle("Unfilled Template Fields");
-        warning.setHeaderText("Some placeholders could not be filled automatically:");
-        warning.setContentText("Missing fields: " + String.join(", ", missingFields)
-                + "\n\nWould you like to export anyway, or cancel to edit them in the editor first?");
-        Optional<ButtonType> choice = warning.showAndWait();
-        return choice.isPresent() && choice.get() == ButtonType.OK;
+        int choice = JOptionPane.showConfirmDialog(null,
+                "Missing fields: " + String.join(", ", missingFields)
+                        + "\n\nWould you like to export anyway, or cancel to edit them in the editor first?",
+                "Unfilled Template Fields", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+        return choice == JOptionPane.OK_OPTION;
     }
 
     private void showExportSuccessAlert(Path savedPdf) {
-        Alert info = new Alert(Alert.AlertType.INFORMATION);
-        info.setTitle("PDF Saved");
-        info.setHeaderText("Application material exported successfully.");
-        info.setContentText("Saved to: " + savedPdf.toAbsolutePath());
-        info.showAndWait();
+        VisualElements.showMessageDialog(null, "Saved to: " + savedPdf.toAbsolutePath(),
+                "PDF Saved", JOptionPane.INFORMATION_MESSAGE, null);
     }
 
-    private void showExportErrorAlert(String errorMessage) {
-        Alert error = new Alert(Alert.AlertType.ERROR);
-        error.setTitle("Export Failed");
-        error.setHeaderText("Could not save the PDF.");
-        error.setContentText(errorMessage);
-        error.showAndWait();
-    }
 }

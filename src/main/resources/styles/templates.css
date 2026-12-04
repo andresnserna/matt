@@ -86,9 +86,14 @@
 }
 
 .template-card-preview {
-   -fx-font-size: 37px;
+   -fx-font-size: 24px;
    -fx-text-fill: #B7B7B7;
    -fx-padding: 0;
+}
+
+.template-empty-state {
+   -fx-font-size: 28px;
+   -fx-text-fill: #B7B7B7;
 }
 
 .template-card-preview-fade {
@@ -102,13 +107,19 @@
 }
 
 .new-template-button, .new-application-button {
-   -fx-background-color: #007780;
-   -fx-background-radius: 14px;
+   -fx-background-color: #006D77;
+   -fx-background-radius: 10px;
    -fx-text-fill: white;
-   -fx-font-size: 20px;
+   -fx-icon-color: white;
+   -fx-content-display: right;
+   -fx-graphic-text-gap: 8px;
    -fx-font-style: italic;
-   -fx-padding: 12px 25px;
+   -fx-font-weight: bold;
+   -fx-font-size: 16px;
+   -fx-padding: 9px 20px;
+   -fx-min-width: 118px;
    -fx-cursor: hand;
+   -fx-min-height: 40px;
 }
 
 .new-template-button:hover, .new-application-button:hover {
@@ -167,3 +178,11 @@
 .template-save-button { -fx-background-color: #e29578; }
 .template-save-button:hover { -fx-background-color: #d88162; }
 .template-finish-button:hover { -fx-background-color: #005b63; }
+.template-delete-button {
+   -fx-background-color: transparent;
+   -fx-text-fill: #b94a48;
+   -fx-padding: 10px;
+   -fx-cursor: hand;
+}
+.template-delete-button .ikonli-font-icon { -fx-icon-color: #b94a48; -fx-icon-size: 18px; }
+.template-delete-button:hover { -fx-background-color: rgba(185, 74, 72, 0.12); }

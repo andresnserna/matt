@@ -23,6 +23,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
+import javax.swing.JOptionPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -111,18 +112,35 @@ public class OnboardingOverviewStep extends BorderPane {
    /** Pass data to the backend service, then navigate to Main - Applications - Home. */
    public void handleNext() {
       OnboardingService saveService = new OnboardingService();
-      int userId = OnboardingSession.getInstance().getUserProfile().getUserID();
+      // Onboarding database-write failures are shown in an error dialog and block navigation.
+      var user = OnboardingSession.getInstance().getUserProfile();
+      if (user == null || user.getUserID() <= 0) {
+          VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE,
+                OnboardingScreenText.ERR_MSG_ONBOARDING_SAVE);
+          return;
+      }
+      int userId = user.getUserID();
       
-      saveService.saveCompleteOnboarding(
-          userId, education, experiences, projects, skills, awards, websites);
+      boolean saved;
+      try {
+          saved = saveService.saveCompleteOnboarding(
+              userId, education, experiences, projects, skills, awards, websites)
+              && new UserService().isOnboarded(userId);
+      } catch (RuntimeException error) {
+          VisualElements.handleErrorPopup(this, error, JOptionPane.ERROR_MESSAGE,
+                OnboardingScreenText.ERR_MSG_ONBOARDING_SAVE);
+          return;
+      }
 
-      if (new UserService().isOnboarded(userId)) {
+      if (saved) {
           // Navigate to the main app dashboard
           edu.stedwards.matt.ui.layouts.other.MainLayout mainLayout = new edu.stedwards.matt.ui.layouts.other.MainLayout();
           mainLayout.showStep(new edu.stedwards.matt.ui.layouts.application.ApplicationHome());
           getScene().setRoot(mainLayout);
       } else {
           System.err.println("Database save failed. Cannot proceed to dashboard.");
+          VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE,
+                OnboardingScreenText.ERR_MSG_ONBOARDING_SAVE);
       }
    }
 
@@ -199,7 +217,7 @@ public class OnboardingOverviewStep extends BorderPane {
             value(experience.getJobTitle()), value(experience.getCompanyName()), spacer, dateRange);
       firstRow.setAlignment(Pos.CENTER_LEFT);
       HBox.setHgrow(spacer, Priority.ALWAYS);
-      VBox content = new VBox(16, firstRow, value(experience.getDescription()));
+      VBox content = new VBox(16, firstRow, descriptionValue(experience.getDescription()));
       return buildViewOnlySectionCard(OnboardingScreenText.EXP_CARD_PREFIX + sectionNumber, content, onEdit);
    }
 
@@ -210,7 +228,7 @@ public class OnboardingOverviewStep extends BorderPane {
       firstRow.setAlignment(Pos.CENTER_LEFT);
       HBox.setHgrow(spacer, Priority.ALWAYS);
 
-      VBox content = new VBox(16, firstRow, value(project.getDescription()));
+      VBox content = new VBox(16, firstRow, descriptionValue(project.getDescription()));
       return buildViewOnlySectionCard(OnboardingScreenText.PROJ_CARD_PREFIX + sectionNumber, content, onEdit);
    }
 
@@ -270,6 +288,13 @@ public class OnboardingOverviewStep extends BorderPane {
       Label value = new Label(Inputs.nullToEmpty(text));
       value.getStyleClass().add("onboarding-overview-value");
       return value;
+   }
+
+   private static Label descriptionValue(String text) {
+      Label description = value(text);
+      description.setWrapText(true);
+      description.setMaxWidth(Double.MAX_VALUE);
+      return description;
    }
 
    private static String formatMonthYear(String date) {

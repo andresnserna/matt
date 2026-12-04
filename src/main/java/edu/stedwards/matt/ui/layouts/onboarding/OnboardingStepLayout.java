@@ -59,6 +59,11 @@ public class OnboardingStepLayout extends BorderPane {
 
     private Button nextButton;
 
+    /** Handles a request to return to the previous screen in the onboarding flow. */
+    private void handleBack() {
+        // TODO: JAVI
+    }
+
     public void showStep(Node step) {
         currentStep = VisualElements.wizardScrollable(step);
         VBox.setVgrow(currentStep, Priority.ALWAYS);
@@ -79,10 +84,18 @@ public class OnboardingStepLayout extends BorderPane {
         TextFlow title = TextStyles.buildTitle(OnboardingScreenText.PLACEHOLDER_TITLE, "onboarding-wizard-title");
         setTop(title);
 
-        HBox bottomBar = new Buttons().buildNextButton();
-        if (!bottomBar.getChildren().isEmpty() && bottomBar.getChildren().get(0) instanceof Button) {
-            nextButton = (Button) bottomBar.getChildren().get(0);
+        Buttons buttons = new Buttons();
+        HBox bottomBar = new HBox();
+        HBox backBar = buttons.buildBackButton();
+        Button backButton = (Button) backBar.getChildren().get(0);
+        backButton.setOnAction(event -> handleBack());
+        HBox nextBar = buttons.buildNextButton();
+        if (!nextBar.getChildren().isEmpty() && nextBar.getChildren().get(0) instanceof Button) {
+            nextButton = (Button) nextBar.getChildren().get(0);
         }
+        Region footerSpacer = new Region();
+        HBox.setHgrow(footerSpacer, Priority.ALWAYS);
+        bottomBar.getChildren().addAll(backButton, footerSpacer, nextBar.getChildren().get(0));
         setBottom(bottomBar);
 
         // Normal onboarding starts at Education; My Info edit mode selects a specific step right after construction
@@ -103,22 +116,22 @@ public class OnboardingStepLayout extends BorderPane {
         }
     }
 
-    private static VBox buildEditableSectionCard(String heading, Node fields, Runnable onDuplicate, Runnable onDelete) {
-        Button duplicate = Buttons.button(OnboardingScreenText.CONTENT_CARD_COPY_ICON,
-                        event -> { if (onDuplicate != null) onDuplicate.run(); },
+    private static VBox buildEditableSectionCard(String heading, Node fields, Runnable onAdd, Runnable onDelete) {
+        Button add = Buttons.button(OnboardingScreenText.CONTENT_CARD_ADD_ICON,
+                        event -> { if (onAdd != null) onAdd.run(); },
                         "experience-icon-button");
-        duplicate.setAccessibleText("Duplicate section");
+        add.setAccessibleText("Add another section");
 
         Button delete = Buttons.button(OnboardingScreenText.CONTENT_CARD_DELETE_ICON,
                         event -> { if (onDelete != null) onDelete.run(); },
                         "experience-icon-button", "experience-delete-button");
         delete.setAccessibleText("Delete section");
 
-        return VisualElements.buildParsedInfoCard(heading, List.of(fields), List.of(duplicate, delete));
+        return VisualElements.buildParsedInfoCard(heading, List.of(fields), List.of(add, delete));
     }
 
     private <T> void showEditableSections(ObservableList<T> items, String title, Supplier<T> emptyItemFactory,
-            BiConsumer<ObservableList<T>, Integer> duplicateItem,
+            BiConsumer<ObservableList<T>, Integer> addItem,
             BiConsumer<ObservableList<T>, T> deleteItem,
             EditableSectionFactory<T> cardFactory) {
         detachShownItemsListener();
@@ -132,7 +145,7 @@ public class OnboardingStepLayout extends BorderPane {
                         int index = i;
                         T item = items.get(i);
                         cards.getChildren().add(cardFactory.build(item, i + 1,
-                                        () -> duplicateItem.accept(items, index),
+                                        () -> addItem.accept(items, index),
                                         () -> deleteItem.accept(items, item)));
                 }
         };
@@ -229,7 +242,7 @@ public class OnboardingStepLayout extends BorderPane {
     public void showEducationStep(ObservableList<Education> dataItems) {
         education = Objects.requireNonNull(dataItems, "education items");
         showEditableSections(education, OnboardingScreenText.EDU_TITLE, Education::new,
-                (items, index) -> controller.duplicateEducation(items, index),
+                (items, index) -> controller.addEducation(items, index),
                 (items, item) -> controller.removeEducation(items, item),
                 this::buildEducationSectionEditable);
         bindNextAction(() -> handleEducationNext(experiences));
@@ -237,7 +250,7 @@ public class OnboardingStepLayout extends BorderPane {
 
     // --- EXP ---
 
-    public VBox buildExperienceSectionEditable(Experience experience, int sectionNumber, Runnable onDuplicate, Runnable onDelete) {
+    public VBox buildExperienceSectionEditable(Experience experience, int sectionNumber, Runnable onAdd, Runnable onDelete) {
         final Experience sectionData = experience == null ? new Experience() : experience;
         TextField jobTitle = Inputs.inputField(OnboardingScreenText.LABEL_EXPERIENCE_JOB_TITLE_EXAMPLE, 240, Double.MAX_VALUE);
         TextField companyName = Inputs.inputField(OnboardingScreenText.LABEL_EXPERIENCE_COMPANY_EXAMPLE, 240, Double.MAX_VALUE);
@@ -273,21 +286,21 @@ public class OnboardingStepLayout extends BorderPane {
         descriptionGroup.getStyleClass().add("input-field-spacing");
         VBox inputGroups = new VBox(16, mainFields, descriptionGroup);
 
-        Button duplicate = Buttons.button(FontAwesomeSolid.COPY,
-                event -> { if (onDuplicate != null) onDuplicate.run(); }, "experience-icon-button");
-        duplicate.setAccessibleText("Duplicate experience");
+        Button add = Buttons.button(OnboardingScreenText.CONTENT_CARD_ADD_ICON,
+                event -> { if (onAdd != null) onAdd.run(); }, "experience-icon-button");
+        add.setAccessibleText("Add another experience");
         Button delete = Buttons.button(FontAwesomeSolid.TRASH,
                 event -> { if (onDelete != null) onDelete.run(); }, "experience-icon-button", "experience-delete-button");
         delete.setAccessibleText("Delete experience");
 
         return VisualElements.buildParsedInfoCard(OnboardingScreenText.EXP_CARD_PREFIX + sectionNumber,
-                List.of(inputGroups), List.of(duplicate, delete), "experience-editable-card");
+                List.of(inputGroups), List.of(add, delete), "experience-editable-card");
     }
 
     public void showExperienceStep(ObservableList<Experience> dataItems) {
         experiences = Objects.requireNonNull(dataItems, "experience items");
         showEditableSections(experiences, OnboardingScreenText.EXP_TITLE, Experience::new,
-                (items, index) -> controller.duplicateExperience(items, index),
+                (items, index) -> controller.addExperience(items, index),
                 (items, item) -> controller.removeExperience(items, item),
                 this::buildExperienceSectionEditable);
         bindNextAction(() -> handleExperienceNext(projects));
@@ -331,7 +344,7 @@ public class OnboardingStepLayout extends BorderPane {
     public void showProjectsStep(ObservableList<Projects> dataItems) {
         projects = Objects.requireNonNull(dataItems, "project items");
         showEditableSections(projects, OnboardingScreenText.PROJ_TITLE, Projects::new,
-                (items, index) -> controller.duplicateProject(items, index),
+                (items, index) -> controller.addProject(items, index),
                 (items, item) -> controller.removeProject(items, item),
                 this::buildProjectsSectionEditable);
         bindNextAction(() -> handleProjectsNext(skills));
@@ -438,7 +451,7 @@ public class OnboardingStepLayout extends BorderPane {
     public void showAwardsStep(ObservableList<AwardsCerts> dataItems) {
         awards = Objects.requireNonNull(dataItems, "award items");
         showEditableSections(awards, OnboardingScreenText.AWDCT_TITLE, AwardsCerts::new,
-                (items, index) -> controller.duplicateAward(items, index),
+                (items, index) -> controller.addAward(items, index),
                 (items, item) -> controller.removeAward(items, item),
                 this::buildAwardsCertsSectionEditable);
         bindNextAction(() -> handleAwardsNext(websites));

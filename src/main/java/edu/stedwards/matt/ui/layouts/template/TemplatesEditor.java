@@ -9,20 +9,26 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.web.HTMLEditor;
 import javafx.scene.web.WebView;
+import javax.swing.JOptionPane;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 import edu.stedwards.matt.controllers.TemplateEditorController;
+import edu.stedwards.matt.ui.interaction.Buttons;
+import edu.stedwards.matt.ui.interaction.VisualElements;
 import edu.stedwards.matt.models.entity.Template; // Added Import
 import edu.stedwards.matt.models.OnboardingSession;
 import edu.stedwards.matt.ui.layouts.other.MainLayout; // Added Import
+import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 
 /** Template authoring screen. Bracketed text in the editor is surfaced as selectable fields. */
 public class TemplatesEditor extends BorderPane {
@@ -91,17 +97,23 @@ public class TemplatesEditor extends BorderPane {
       fieldScroll.getStyleClass().add("template-fields-scroll");
 
       HBox footer = new HBox(12);
-      footer.setAlignment(Pos.BOTTOM_RIGHT);
+      footer.setAlignment(Pos.CENTER_LEFT);
+      Button delete = Buttons.button(FontAwesomeSolid.TRASH, event -> handleDelete());
+      delete.getStyleClass().add("template-delete-button");
+      delete.setAccessibleText("Delete template");
+      delete.setTooltip(new Tooltip("Delete template"));
       Button save = new Button("Save");
       save.getStyleClass().add("template-save-button");
       Button finish = new Button("Finish  ›");
       finish.getStyleClass().add("template-finish-button");
+      Region footerSpacer = new Region();
+      HBox.setHgrow(footerSpacer, Priority.ALWAYS);
       
       // FIX: Added event handlers so the buttons actually call the methods below
       save.setOnAction(event -> handleSave());
       finish.setOnAction(event -> handleFinish());
 
-      footer.getChildren().addAll(save, finish);
+      footer.getChildren().addAll(delete, footerSpacer, save, finish);
 
       VBox fieldSection = new VBox(12, heading, fieldScroll, footer);
       fieldSection.getStyleClass().add("template-fields-section");
@@ -116,7 +128,7 @@ public class TemplatesEditor extends BorderPane {
    }
 
    /** Save the current template content and dynamic fields to the database without leaving the editor. */
-   public void handleSave() {
+   public boolean handleSave() {
       // Create and populate the Template model with the inputted name
       Template template = new Template(); 
       // Note: adjust 'setName' if your Template entity uses a different method name
@@ -127,19 +139,45 @@ public class TemplatesEditor extends BorderPane {
       if (profile != null) template.setUserId(profile.getUserID());
       
       // Pass the HTMLEditor instance and the Template object to the controller
-      controller.saveTemplate(editor, template); 
+      return controller.saveTemplate(editor, template);
    }
 
    /** Save the current template content and dynamic fields, then navigate to Main - Templates - Home. */
    public void handleFinish() {
       // 1. Save the template first
-      handleSave();
+      if (!handleSave()) return;
       
       // 2. Navigate back to the Templates Home screen
       if (getScene() != null && getScene().getRoot() instanceof MainLayout) {
           MainLayout mainLayout = (MainLayout) getScene().getRoot();
           mainLayout.showStep(new TemplatesHome()); 
       }
+   }
+
+   /** Opens a Swing confirmation dialog before routing the user's choice to the delete handlers. */
+   public void handleDelete() {
+      VisualElements.showConfirmDialog(this,
+            "Are you sure you want to delete this template?",
+            "Delete Template",
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.QUESTION_MESSAGE,
+            choice -> {
+               if (choice == JOptionPane.YES_OPTION) {
+                  handleDeleteConfirmed();
+               } else {
+                  handleDeleteCancelled();
+               }
+            });
+   }
+
+   /** Handles confirmation of template deletion. TODO: JAVI implement the deletion behavior. */
+   public void handleDeleteConfirmed() {
+      // TODO: JAVI
+   }
+
+   /** Handles cancellation of template deletion. TODO: JAVI implement any cancellation behavior. */
+   public void handleDeleteCancelled() {
+      // TODO: JAVI
    }
 
    private void installEditorSelectionStyle() {

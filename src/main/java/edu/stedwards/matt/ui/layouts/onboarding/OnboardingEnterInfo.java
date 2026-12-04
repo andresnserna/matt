@@ -35,7 +35,6 @@ public class OnboardingEnterInfo extends BorderPane {
    private TextField phoneField;
    private TextField emailField;
 
-   private final Label errorLabel = new Label();
    private final Runnable onNext;
 
    // Default constructor for Matt.java preview compatibility
@@ -88,10 +87,6 @@ public class OnboardingEnterInfo extends BorderPane {
       instruction.setWrapText(true);
       instruction.setMaxWidth(Double.MAX_VALUE);
 
-      errorLabel.setStyle("-fx-text-fill: #c0392b; -fx-font-weight: bold;");
-      errorLabel.setWrapText(true);
-      errorLabel.setMaxWidth(Double.MAX_VALUE);
-
       firstNameField = buildPersonalField(OnboardingScreenText.PI_EXAMPLE_FIRST);
       lastNameField = buildPersonalField(OnboardingScreenText.PI_EXAMPLE_LAST);
       stateField = buildPersonalField(OnboardingScreenText.PI_EXAMPLE_STATE);
@@ -133,7 +128,7 @@ public class OnboardingEnterInfo extends BorderPane {
          HBox.setHgrow(column, Priority.ALWAYS);
       }
 
-      VBox content = new VBox(24, instruction, columns, errorLabel);
+      VBox content = new VBox(24, instruction, columns);
       content.setFillWidth(true);
       content.setMaxWidth(Double.MAX_VALUE);
       content.setPadding(new Insets(24, 0, 24, 0));
@@ -144,11 +139,10 @@ public class OnboardingEnterInfo extends BorderPane {
    public void handleNext() {
       String email = emailField.getText() == null ? "" : emailField.getText().trim();
       if (!ValidationService.isValidEmail(email)) {
-         errorLabel.setText("Please enter a valid email address (e.g., name@domain.com).");
+         VisualElements.showErrorPopup(this, javax.swing.JOptionPane.ERROR_MESSAGE,
+               OnboardingScreenText.ERR_MSG_INVALID_EMAIL);
          return;
       }
-      errorLabel.setText("");
-
       User user = OnboardingSession.getInstance().getUserProfile();
       if (user == null) {
          user = new User();

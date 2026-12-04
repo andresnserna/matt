@@ -9,6 +9,7 @@ import edu.stedwards.matt.services.JobIngestService;
 import edu.stedwards.matt.services.JobIngestServiceImpl;
 import edu.stedwards.matt.ui.TextStyles;
 import edu.stedwards.matt.ui.interaction.Buttons;
+import edu.stedwards.matt.ui.interaction.LoadingDialog;
 import edu.stedwards.matt.ui.interaction.VisualElements;
 import edu.stedwards.matt.ui.labels.ApplicationScreenText;
 import javafx.beans.binding.Bindings;
@@ -22,6 +23,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.TextFlow;
 import javafx.stage.FileChooser;
+import javax.swing.JOptionPane;
 
 public class ApplicationUploadJob extends BorderPane {
 
@@ -33,6 +35,7 @@ public class ApplicationUploadJob extends BorderPane {
    // The receiving service: takes file / URL / pasted text, routes each to the
    // Ollama-backed parser, persists the parsed JobPosting, and returns the saved record.
    private final JobIngestService ingestService = new JobIngestServiceImpl();
+   private final LoadingDialog loadingDialog = new LoadingDialog();
 
    // Status label shown while the (potentially slow) Ollama parse runs off the FX thread.
    private Label statusLabel;
@@ -105,7 +108,14 @@ public class ApplicationUploadJob extends BorderPane {
           new FileChooser.ExtensionFilter("Text Files", "*.txt")
       );
       
-      File file = fileChooser.showOpenDialog(this.getScene().getWindow());
+      File file;
+      try {
+          file = fileChooser.showOpenDialog(this.getScene().getWindow());
+      } catch (RuntimeException error) {
+          VisualElements.handleErrorPopup(this, error, JOptionPane.ERROR_MESSAGE,
+                ApplicationScreenText.ERR_MSG_JOB_INGEST);
+          return;
+      }
       if (file != null) {
           this.selectedJobFile = file;
           System.out.println("File selected for parsing: " + file.getName());
@@ -141,8 +151,8 @@ public class ApplicationUploadJob extends BorderPane {
           source = "text";
           payload = enteredJobText;
       } else {
-          statusLabel.setText("No job data provided. Please upload or paste a job description.");
-          statusLabel.getStyleClass().add("error-text");
+          VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE,
+                ApplicationScreenText.ERR_MSG_JOB_INPUT);
           return; // Prevent navigation if they haven't provided anything
       }
 
@@ -153,6 +163,7 @@ public class ApplicationUploadJob extends BorderPane {
       statusLabel.setText("Parsing job description with Ollama... please wait.");
       statusLabel.getStyleClass().remove("error-text");
       setNextButtonDisabled(true);
+      loadingDialog.show(getScene().getWindow(), "Processing job posting…");
 
       Task<JobPosting> task = new Task<JobPosting>() {
          @Override protected JobPosting call() throws Exception {
@@ -165,6 +176,7 @@ public class ApplicationUploadJob extends BorderPane {
       };
 
       task.setOnSucceeded(e -> {
+         loadingDialog.close();
          JobPosting job = task.getValue();
          setNextButtonDisabled(false);
          statusLabel.setText("");
@@ -172,17 +184,18 @@ public class ApplicationUploadJob extends BorderPane {
             System.out.println("Parsed job (unsaved). Navigating to Confirm Fields for review.");
             onNext.accept(job);
          } else {
-            statusLabel.setText("Failed to parse and save the job posting.");
-            statusLabel.getStyleClass().add("error-text");
+            VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE,
+                  ApplicationScreenText.ERR_MSG_JOB_PARSE);
          }
       });
 
       task.setOnFailed(e -> {
+         loadingDialog.close();
          setNextButtonDisabled(false);
          String msg = task.getException() != null ? task.getException().getMessage() : "unknown error";
-         statusLabel.setText("Parse failed: " + msg);
-         statusLabel.getStyleClass().add("error-text");
          System.err.println("Job ingest task failed: " + msg);
+         VisualElements.handleErrorPopup(this, task.getException(), JOptionPane.ERROR_MESSAGE,
+               ApplicationScreenText.ERR_MSG_JOB_INGEST);
       });
 
       new Thread(task).start();

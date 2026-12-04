@@ -7,18 +7,20 @@ import edu.stedwards.matt.services.OllamaService;
 import edu.stedwards.matt.services.OllamaUtils;
 import edu.stedwards.matt.ui.TextStyles;
 import edu.stedwards.matt.ui.interaction.Buttons;
+import edu.stedwards.matt.ui.interaction.LoadingDialog;
+import edu.stedwards.matt.ui.interaction.VisualElements;
 import edu.stedwards.matt.ui.labels.OtherScreenText;
+import edu.stedwards.matt.ui.labels.OnboardingScreenText;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import javax.swing.JOptionPane;
-import javax.swing.SwingUtilities;
 import javafx.application.Platform;
+import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
@@ -43,19 +45,46 @@ public class SettingsLayout extends BorderPane {
    private final ComboBox<String> modelCombo = new ComboBox<>();
    private final TextField downloadsField = new TextField();
    private final Text modelDetailsValue = new Text(OtherScreenText.SETTINGS_UNAVAILABLE);
+   private final Text modelDetailsOverflowValue = new Text();
    private final Text capabilitiesValue = new Text(OtherScreenText.SETTINGS_UNAVAILABLE);
+   private VBox modelDetailsOverflowColumn;
    private final Label statusValue = new Label(OtherScreenText.SETTINGS_DISCONNECTED);
    private final Region statusDot = new Region();
    private final Label feedbackLabel = new Label();
 
    private boolean updatingModelCombo = false;
+   private final boolean onboardingMode;
 
    public SettingsLayout() {
-      getStyleClass().addAll("screen-padding", "settings-screen");
-      TextFlow title = TextStyles.buildTitle(OtherScreenText.SETTINGS_TITLE, "settings-title");
-      setTop(title);
+      this(false);
+   }
 
-      VBox content = new VBox(18, buildOllamaSettingsCard(), buildOtherSettingsCard(), buildPopupTestingCard());
+   /** Builds the shared Ollama and download controls in the onboarding flow. */
+   protected SettingsLayout(boolean onboardingMode) {
+      this.onboardingMode = onboardingMode;
+      getStyleClass().addAll(onboardingMode
+            ? new String[] {"wizard-background", "screen-padding"}
+            : new String[] {"screen-padding", "settings-screen"});
+      TextFlow title = TextStyles.buildTitle(
+            onboardingMode ? "Downloads and Ollama" : OtherScreenText.SETTINGS_TITLE,
+            onboardingMode ? "onboarding-wizard-title" : "settings-title");
+      setTop(title);
+      if (onboardingMode) {
+         BorderPane.setMargin(title, new Insets(0, 0, 40, 0));
+      }
+
+      VBox content;
+      if (onboardingMode) {
+         VBox modelSection = new VBox(14,
+               buildOnboardingSectionHeading(OnboardingScreenText.SETUP_MODEL_HEADING),
+               buildOllamaSettingsCard());
+         VBox downloadsSection = new VBox(14,
+               buildOnboardingSectionHeading(OnboardingScreenText.SETUP_DOWNLOADS_HEADING),
+               buildOtherSettingsCard());
+         content = new VBox(30, modelSection, downloadsSection);
+      } else {
+         content = new VBox(18, buildOllamaSettingsCard(), buildOtherSettingsCard(), buildPopupTestingCard());
+      }
       content.getStyleClass().add("settings-content");
       setCenter(content);
 
@@ -63,23 +92,35 @@ public class SettingsLayout extends BorderPane {
       Region footerSpacer = new Region();
       HBox.setHgrow(footerSpacer, Priority.ALWAYS);
 
-      Button saveButton = Buttons.button(OtherScreenText.SETTINGS_SAVE_BUTTON, event -> handleSave(),
-            Region.USE_COMPUTED_SIZE, "settings-save-button");
-      Button logoutButton = Buttons.button(FontAwesomeSolid.SIGN_OUT_ALT,
-            OtherScreenText.SETTINGS_LOGOUT_BUTTON, event -> handleLogout(),
-            Region.USE_COMPUTED_SIZE, "settings-logout-button");
-      logoutButton.setAccessibleText(OtherScreenText.SETTINGS_LOGOUT_BUTTON);
-      logoutButton.setContentDisplay(ContentDisplay.RIGHT);
+      Button saveButton;
+      if (onboardingMode) {
+         HBox nextBar = new Buttons().buildNextButton();
+         Button nextButton = (Button) nextBar.getChildren().get(0);
+         nextButton.setOnAction(event -> handleSave(this::onboardingSettingsSaved));
+         HBox footer = new HBox(14, feedbackLabel, footerSpacer, nextButton);
+         footer.setAlignment(Pos.CENTER_RIGHT);
+         footer.getStyleClass().add("settings-footer");
+         setBottom(footer);
+      } else {
+         saveButton = Buttons.button(OtherScreenText.SETTINGS_SAVE_BUTTON, event -> handleSave(),
+               Region.USE_COMPUTED_SIZE, "settings-save-button");
+         Button logoutButton = Buttons.button(FontAwesomeSolid.SIGN_OUT_ALT,
+               OtherScreenText.SETTINGS_LOGOUT_BUTTON, event -> handleLogout(),
+               Region.USE_COMPUTED_SIZE, "settings-logout-button");
+         logoutButton.setAccessibleText(OtherScreenText.SETTINGS_LOGOUT_BUTTON);
+         logoutButton.setContentDisplay(ContentDisplay.RIGHT);
 
-      HBox footer = new HBox(14, feedbackLabel, footerSpacer, saveButton, logoutButton);
-      footer.setAlignment(Pos.CENTER_RIGHT);
-      footer.getStyleClass().add("settings-footer");
-      setBottom(footer);
-      BorderPane.setMargin(footer, new Insets(22, 0, 0, 0));
+         HBox footer = new HBox(14, feedbackLabel, footerSpacer, saveButton, logoutButton);
+         footer.setAlignment(Pos.CENTER_RIGHT);
+         footer.getStyleClass().add("settings-footer");
+         setBottom(footer);
+         BorderPane.setMargin(footer, new Insets(22, 0, 0, 0));
+      }
 
       statusDot.getStyleClass().addAll("settings-status-dot", "status-disconnected");
       statusValue.getStyleClass().addAll("settings-status-text", "status-disconnected");
       modelDetailsValue.getStyleClass().add("settings-detail-value");
+      modelDetailsOverflowValue.getStyleClass().add("settings-detail-value");
       capabilitiesValue.getStyleClass().add("settings-detail-value");
       modelCombo.setPromptText(OtherScreenText.SETTINGS_MODEL_PROMPT);
       modelCombo.setMaxWidth(Double.MAX_VALUE);
@@ -92,6 +133,17 @@ public class SettingsLayout extends BorderPane {
       // Load saved preferences from SQLite and refresh Ollama status/models on entry
       loadSavedSettings();
       refreshSettings();
+   }
+
+   /** Hook for onboarding subclasses to continue after preferences have been saved. */
+   protected void onboardingSettingsSaved() { }
+
+   private Label buildOnboardingSectionHeading(String text) {
+      Label heading = new Label(text);
+      heading.getStyleClass().add("onboarding-wizard-subtitle");
+      heading.setWrapText(true);
+      heading.setMaxWidth(Double.MAX_VALUE);
+      return heading;
    }
 
    /** Builds the Ollama status, installed model picker, and selected model details card. */
@@ -115,6 +167,7 @@ public class SettingsLayout extends BorderPane {
       HBox modelRow = new HBox(10,
             buildDetailLabel(OtherScreenText.SETTINGS_MODEL_LABEL),
             buildDetailValue(modelDetailsValue),
+            modelDetailsOverflowColumn = buildDetailValue(modelDetailsOverflowValue),
             buildDetailLabel(OtherScreenText.SETTINGS_CAPABILITIES_LABEL),
             buildDetailValue(capabilitiesValue));
       modelRow.setAlignment(Pos.TOP_LEFT);
@@ -147,7 +200,9 @@ public class SettingsLayout extends BorderPane {
 
       FlowPane buttons = new FlowPane(10, 10);
       buttons.getChildren().addAll(
-            popupTestButton("JOptionPane: OK", this::showMessageDialog),
+            popupTestButton("Loading popup (2 seconds)", this::showLoadingTest),
+            popupTestButton("JOptionPane: OK", () -> VisualElements.showMessageDialog(
+                  this, OtherScreenText.PLACEHOLDER_MESSAGE, "Popup Test", JOptionPane.INFORMATION_MESSAGE, null)),
             popupTestButton("JOptionPane: OK / Cancel", () -> showConfirmDialog(JOptionPane.OK_CANCEL_OPTION)),
             popupTestButton("JOptionPane: Yes / No", () -> showConfirmDialog(JOptionPane.YES_NO_OPTION)),
             popupTestButton("JOptionPane: Yes / No / Cancel", () -> showConfirmDialog(JOptionPane.YES_NO_CANCEL_OPTION)));
@@ -157,38 +212,22 @@ public class SettingsLayout extends BorderPane {
       return card;
    }
 
+   private void showLoadingTest() {
+      if (getScene() == null || getScene().getWindow() == null) return;
+      LoadingDialog loading = new LoadingDialog();
+      loading.show(getScene().getWindow(), "Generating your document...");
+      PauseTransition duration = new PauseTransition(javafx.util.Duration.seconds(2));
+      duration.setOnFinished(event -> loading.close());
+      duration.play();
+   }
+
    private Button popupTestButton(String label, Runnable showPopup) {
       return Buttons.button(label, event -> showPopup.run(), Region.USE_COMPUTED_SIZE, "settings-action-button");
    }
 
-   private void showMessageDialog() {
-      showSwingPopup(() -> JOptionPane.showMessageDialog(null, OtherScreenText.PLACEHOLDER_MESSAGE,
-            "Popup Test", JOptionPane.INFORMATION_MESSAGE));
-   }
-
    private void showConfirmDialog(int optionType) {
-      showSwingPopup(() -> JOptionPane.showConfirmDialog(null, OtherScreenText.PLACEHOLDER_MESSAGE,
-            "Popup Test", optionType, JOptionPane.QUESTION_MESSAGE));
-   }
-
-   /** Runs a modal Swing popup on the Swing thread and restores the JavaFX scene afterward. */
-   private void showSwingPopup(Runnable showPopup) {
-      Node sceneRoot = getScene() == null ? null : getScene().getRoot();
-      if (sceneRoot != null) {
-         sceneRoot.setDisable(true);
-      }
-
-      SwingUtilities.invokeLater(() -> {
-         try {
-            showPopup.run();
-         } catch (RuntimeException exception) {
-            exception.printStackTrace();
-         } finally {
-            if (sceneRoot != null) {
-               Platform.runLater(() -> sceneRoot.setDisable(false));
-            }
-         }
-      });
+      VisualElements.showConfirmDialog(this, OtherScreenText.PLACEHOLDER_MESSAGE, "Popup Test",
+            optionType, JOptionPane.QUESTION_MESSAGE, selectedOption -> { });
    }
 
    private Label buildDetailLabel(String labelText) {
@@ -211,7 +250,14 @@ public class SettingsLayout extends BorderPane {
    private void chooseDownloadsDirectory() {
       DirectoryChooser chooser = new DirectoryChooser();
       chooser.setTitle(OtherScreenText.SETTINGS_DIRECTORY_CHOOSER_TITLE);
-      java.io.File selected = chooser.showDialog(getScene() == null ? null : getScene().getWindow());
+      java.io.File selected;
+      try {
+         selected = chooser.showDialog(getScene() == null ? null : getScene().getWindow());
+      } catch (RuntimeException error) {
+         VisualElements.handleErrorPopup(this, error, JOptionPane.ERROR_MESSAGE,
+               OtherScreenText.ERR_MSG_LOCATION_CHOOSER);
+         return;
+      }
       if (selected != null) {
          downloadsField.setText(selected.getAbsolutePath());
       }
@@ -229,7 +275,8 @@ public class SettingsLayout extends BorderPane {
             downloadsField.setText(savedPath);
          }
       } catch (Exception e) {
-         setFeedback("Could not load saved settings.", true);
+         VisualElements.handleErrorPopup(this, e, JOptionPane.ERROR_MESSAGE,
+               OtherScreenText.ERR_MSG_SETTINGS_LOAD);
       }
    }
 
@@ -297,11 +344,17 @@ public class SettingsLayout extends BorderPane {
    protected void updateModelDetails(String modelName) {
       if (modelName == null || modelName.isBlank()) {
          modelDetailsValue.setText(OtherScreenText.SETTINGS_UNAVAILABLE);
+         modelDetailsOverflowValue.setText("");
+         modelDetailsOverflowColumn.setVisible(false);
+         modelDetailsOverflowColumn.setManaged(false);
          capabilitiesValue.setText(OtherScreenText.SETTINGS_UNAVAILABLE);
          return;
       }
 
       modelDetailsValue.setText("Loading...");
+      modelDetailsOverflowValue.setText("");
+      modelDetailsOverflowColumn.setVisible(false);
+      modelDetailsOverflowColumn.setManaged(false);
       capabilitiesValue.setText("Loading...");
 
       Thread worker = new Thread(() -> {
@@ -317,9 +370,14 @@ public class SettingsLayout extends BorderPane {
          String formattedCapabilities = parsed.getOrDefault("capabilities", OtherScreenText.SETTINGS_UNAVAILABLE);
 
          Platform.runLater(() -> {
-            modelDetailsValue.setText(formattedSummary.isBlank()
-                  ? OtherScreenText.SETTINGS_UNAVAILABLE
-                  : formattedSummary);
+            List<String> detailLines = formattedSummary.isBlank()
+                  ? List.of(OtherScreenText.SETTINGS_UNAVAILABLE)
+                  : formattedSummary.lines().toList();
+            modelDetailsValue.setText(String.join("\n", detailLines.subList(0, Math.min(4, detailLines.size()))));
+            List<String> overflowLines = detailLines.size() > 4 ? detailLines.subList(4, detailLines.size()) : List.of();
+            modelDetailsOverflowValue.setText(String.join("\n", overflowLines));
+            modelDetailsOverflowColumn.setVisible(!overflowLines.isEmpty());
+            modelDetailsOverflowColumn.setManaged(!overflowLines.isEmpty());
             capabilitiesValue.setText(formattedCapabilities.isBlank()
                   ? OtherScreenText.SETTINGS_UNAVAILABLE
                   : formattedCapabilities);
@@ -344,9 +402,13 @@ public class SettingsLayout extends BorderPane {
 
    /** Persist selected model and download directory, then refresh the displayed status. */
    protected void handleSave() {
+      handleSave(null);
+   }
+
+   private void handleSave(Runnable afterSave) {
       int userId = getSignedInUserId();
       if (userId <= 0) {
-         setFeedback("No signed-in user found. Unable to save settings.", true);
+         VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE, OtherScreenText.ERR_MSG_USER_MISSING);
          return;
       }
 
@@ -354,9 +416,16 @@ public class SettingsLayout extends BorderPane {
       String downloadsPath = downloadsField.getText() == null ? "" : downloadsField.getText().trim();
 
       if (!downloadsPath.isEmpty()) {
-         Path dir = Path.of(downloadsPath);
+         Path dir;
+         try {
+            dir = Path.of(downloadsPath);
+         } catch (RuntimeException error) {
+            VisualElements.handleErrorPopup(this, error, JOptionPane.ERROR_MESSAGE,
+                  OtherScreenText.ERR_MSG_DOWNLOAD_FOLDER);
+            return;
+         }
          if (Files.exists(dir) && !Files.isDirectory(dir)) {
-            setFeedback("Download location must be a folder, not a file.", true);
+            VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE, OtherScreenText.ERR_MSG_DOWNLOAD_FOLDER);
             return;
          }
       }
@@ -380,10 +449,14 @@ public class SettingsLayout extends BorderPane {
                   updateModelDetails(selectedModel);
                }
                setFeedback("Settings saved.", false);
+               if (afterSave != null) {
+                  afterSave.run();
+               }
             });
          } catch (Exception e) {
             System.err.println("Error saving settings: " + e.getMessage());
-            Platform.runLater(() -> setFeedback("Failed to save settings: " + e.getMessage(), true));
+            Platform.runLater(() -> VisualElements.handleErrorPopup(this, e, JOptionPane.ERROR_MESSAGE,
+                  OtherScreenText.ERR_MSG_SETTINGS_SAVE));
          }
       }, "settings-save-thread");
       worker.setDaemon(true);

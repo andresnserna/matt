@@ -84,13 +84,27 @@ public class Buttons {
 
 	public HBox buildNextButton() {
       Button next = Buttons.button(
-            FontAwesomeSolid.CHEVRON_RIGHT,
+            OnboardingScreenText.BUTTON_NEXT_ICON,
             OnboardingScreenText.BUTTON_NEXT,
             null,
             Region.USE_COMPUTED_SIZE,
             "onboarding-next-button");
       HBox footer = new HBox(next);
       footer.setAlignment(Pos.CENTER_RIGHT);
+      return footer;
+   }
+
+   /** Builds the onboarding Back button with the same visual style as the Next button. */
+   public HBox buildBackButton() {
+      Button back = Buttons.button(
+            OnboardingScreenText.BUTTON_BACK_ICON,
+            OnboardingScreenText.BUTTON_BACK,
+            null,
+            Region.USE_COMPUTED_SIZE,
+            "onboarding-back-button");
+      back.setContentDisplay(ContentDisplay.LEFT);
+      HBox footer = new HBox(back);
+      footer.setAlignment(Pos.CENTER_LEFT);
       return footer;
    }
 

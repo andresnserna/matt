@@ -14,6 +14,7 @@ import edu.stedwards.matt.models.entity.Template;
 import edu.stedwards.matt.ui.TextStyles;
 import edu.stedwards.matt.ui.interaction.Buttons;
 import edu.stedwards.matt.ui.interaction.VisualElements;
+import edu.stedwards.matt.ui.labels.TemplatesScreenText;
 import edu.stedwards.matt.ui.layouts.other.MainLayout;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -93,8 +94,8 @@ public class TemplatesHome extends BorderPane {
          cards.getChildren().add(buildTemplateCard(template, clickHandler));
       }
       if (templates.isEmpty()) {
-         Label emptyState = new Label("No templates yet. Create one to get started.");
-         emptyState.getStyleClass().add("template-card-preview");
+         Label emptyState = new Label(TemplatesScreenText.TEMPLATES_EMPTY_STATE);
+         emptyState.getStyleClass().add("template-empty-state");
          cards.getChildren().add(emptyState);
       }
       setCenter(VisualElements.scrollable(cards));
@@ -183,7 +184,7 @@ public class TemplatesHome extends BorderPane {
          }, true);
          String[] words = text.toString().trim().split("\\s+");
          if (words.length == 0 || words[0].isBlank()) return "";
-         return String.join(" ", java.util.Arrays.copyOf(words, Math.min(8, words.length)));
+         return String.join(" ", java.util.Arrays.copyOf(words, Math.min(20, words.length)));
       } catch (java.io.IOException | RuntimeException e) {
          return "";
       }

@@ -43,9 +43,16 @@ public class TemplateStorageService {
     
     public String loadTemplateFile(String fileLoc) throws IOException {
         Path path = Paths.get(fileLoc);
+        
         if (Files.exists(path)) {
             return Files.readString(path);
         }
         return "<p>File not found.</p>";
+    }
+
+    /** Deletes a template's database row and stored HTML file. TODO: JAVI implement coordinated deletion. */
+    public boolean deleteTemplate(Template template) {
+        // TODO: JAVI
+        return false;
     }
 }

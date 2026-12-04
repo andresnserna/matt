@@ -3,6 +3,11 @@ package edu.stedwards.matt.ui.labels;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 
 public class OtherScreenText {
+   public static final String ERR_MSG_LOCATION_CHOOSER = "The download location chooser could not be opened.";
+   public static final String ERR_MSG_SETTINGS_LOAD = "Saved settings could not be loaded.";
+   public static final String ERR_MSG_SETTINGS_SAVE = "Settings could not be saved.";
+   public static final String ERR_MSG_USER_MISSING = "No signed-in user was found.";
+   public static final String ERR_MSG_DOWNLOAD_FOLDER = "Download location must be a folder, not a file.";
    public static final FontAwesomeSolid DRAWER_DOWN_ICON = FontAwesomeSolid.CHEVRON_DOWN;
    public static final FontAwesomeSolid DRAWER_UP_ICON = FontAwesomeSolid.CHEVRON_UP;
    public static final FontAwesomeSolid SIDEBAR_OPEN_ICON = FontAwesomeSolid.ANGLE_DOUBLE_RIGHT;

@@ -57,3 +57,10 @@ user_data/
 
 #environment
 .env
+matt.db
+
+#testing
+src/test
+
+#user
+user_data
