@@ -3,11 +3,15 @@ package edu.stedwards.matt.ui.labels;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 
 public class OnboardingScreenText {
+   public static final String ERR_MSG_RESUME_READ = "We couldn't read your résumé. Please try again or continue with manual entry.";
+   public static final String ERR_MSG_RESUME_CHOOSER = "The résumé file chooser could not be opened.";
+   public static final String ERR_MSG_ONBOARDING_SAVE = "Your onboarding information could not be saved.";
+   public static final String ERR_MSG_INVALID_EMAIL = "Please enter a valid email address (e.g., name@domain.com).";
    // GLOBAL
    public static final String CONFIRM_MESSAGE_1 = "Does this all look right? Click on a field to edit it.";
    public static final String PLACEHOLDER_TITLE = "PLACEHOLDER";
    public static final String PLACEHOLDER_MESSAGE = "This is placeholder text for the screen this text is in. the actual content will differ.";
-   public static final FontAwesomeSolid CONTENT_CARD_COPY_ICON = FontAwesomeSolid.COPY;
+   public static final FontAwesomeSolid CONTENT_CARD_ADD_ICON = FontAwesomeSolid.PLUS;
    public static final FontAwesomeSolid CONTENT_CARD_DELETE_ICON = FontAwesomeSolid.TRASH;
    public static final FontAwesomeSolid CONTENT_CARD_EDIT_ICON = FontAwesomeSolid.PEN;
    public static final FontAwesomeSolid ATTACHED_FILE_ICON = FontAwesomeSolid.PAPERCLIP;
@@ -15,10 +19,11 @@ public class OnboardingScreenText {
 
    // Button Labels
    public static final String BUTTON_NEXT = "Next";
-   public static final String BUTTON_BACK = "Back ";
+   public static final String BUTTON_BACK = "Back";
    public static final String UPLOAD_BUTTON = "Upload";
    public static final String UPLOAD_BUTTON_SUBTITLE = "Supported Format: .docx .pdf .txt .rtf";
    public static final FontAwesomeSolid BUTTON_NEXT_ICON = FontAwesomeSolid.CHEVRON_RIGHT;
+   public static final FontAwesomeSolid BUTTON_BACK_ICON = FontAwesomeSolid.CHEVRON_LEFT;
    public static final FontAwesomeSolid BUTTON_FINISH_ICON = FontAwesomeSolid.CHEVRON_RIGHT;
    public static final FontAwesomeSolid RESUME_UPLOAD_ICON = FontAwesomeSolid.UPLOAD;
 

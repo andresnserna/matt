@@ -128,7 +128,7 @@ public class TemplatesEditor extends BorderPane {
    }
 
    /** Save the current template content and dynamic fields to the database without leaving the editor. */
-   public void handleSave() {
+   public boolean handleSave() {
       // Create and populate the Template model with the inputted name
       Template template = new Template(); 
       // Note: adjust 'setName' if your Template entity uses a different method name
@@ -139,13 +139,13 @@ public class TemplatesEditor extends BorderPane {
       if (profile != null) template.setUserId(profile.getUserID());
       
       // Pass the HTMLEditor instance and the Template object to the controller
-      controller.saveTemplate(editor, template); 
+      return controller.saveTemplate(editor, template);
    }
 
    /** Save the current template content and dynamic fields, then navigate to Main - Templates - Home. */
    public void handleFinish() {
       // 1. Save the template first
-      handleSave();
+      if (!handleSave()) return;
       
       // 2. Navigate back to the Templates Home screen
       if (getScene() != null && getScene().getRoot() instanceof MainLayout) {

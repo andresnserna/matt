@@ -3,6 +3,10 @@ package edu.stedwards.matt.ui.labels;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 
 public class ApplicationScreenText {
+   public static final String ERR_MSG_JOB_INPUT = "No job data provided. Please upload or paste a job description.";
+   public static final String ERR_MSG_JOB_PARSE = "The job posting could not be parsed.";
+   public static final String ERR_MSG_JOB_INGEST = "The job posting could not be processed.";
+   public static final String ERR_MSG_DOCUMENT_GENERATION = "The document could not be generated.";
    // GLOBAL
    public static final String PLACEHOLDER_TITLE = "PLACEHOLDER";
    public static final String PLACEHOLDER_MESSAGE = "This is placeholder text for the screen this text is in. the actual content will differ.";

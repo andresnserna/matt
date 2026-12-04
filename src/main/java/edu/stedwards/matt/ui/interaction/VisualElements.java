@@ -88,6 +88,18 @@ public class VisualElements {
             action);
    }
 
+   /** Shows a reusable JOptionPane error popup with the requested popup type and message. */
+   public static void showErrorPopup(Node source, int popupType, String message) {
+      showMessageDialog(source, message, "Error", popupType, null);
+   }
+
+   /** Adds the underlying failure detail to a screen-specific error message and displays it. */
+   public static void handleErrorPopup(Node source, Throwable error, int popupType, String message) {
+      String detail = error == null || error.getMessage() == null || error.getMessage().isBlank()
+            ? "" : "\n\n" + error.getMessage();
+      showErrorPopup(source, popupType, message + detail);
+   }
+
    /** Shows a reusable Swing confirmation dialog and passes its selected option to the action. */
    public static void showConfirmDialog(
          Node source, String message, String title, int optionType, int messageType, IntConsumer action) {

@@ -90,7 +90,7 @@
    -fx-text-fill: #9A9A9A;
 }
 
-.onboarding-next-button {
+.onboarding-next-button, .onboarding-back-button {
    -fx-background-color: #006D77;
    -fx-background-radius: 10px;
    -fx-text-fill: white;
@@ -101,12 +101,16 @@
    -fx-font-weight: bold;
    -fx-font-size: 16px;
    -fx-padding: 9px 20px;
-   -fx-min-width: 118px;
+   -fx-min-width: 90px;
    -fx-cursor: hand;
    -fx-min-height: 40px;
 }
 
-.onboarding-next-button:hover {
+.onboarding-back-button {
+   -fx-content-display: left;
+}
+
+.onboarding-next-button:hover, .onboarding-back-button:hover {
    -fx-background-color: #005B63;
 }
 

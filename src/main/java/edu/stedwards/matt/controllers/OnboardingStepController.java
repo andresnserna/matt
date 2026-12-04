@@ -1,6 +1,5 @@
 package edu.stedwards.matt.controllers;
 
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javafx.collections.ObservableList;
@@ -20,32 +19,32 @@ public class OnboardingStepController {
         }
     }
 
-    public void duplicateEducation(ObservableList<Education> items, int index) {
-        duplicate(items, index, Education::copy);
+    public void addEducation(ObservableList<Education> items, int index) {
+        addEmptyAfter(items, index, Education::new);
     }
 
     public void removeEducation(ObservableList<Education> items, Education item) {
         removeKeepingOne(items, item);
     }
 
-    public void duplicateExperience(ObservableList<Experience> items, int index) {
-        duplicate(items, index, Experience::copy);
+    public void addExperience(ObservableList<Experience> items, int index) {
+        addEmptyAfter(items, index, Experience::new);
     }
 
     public void removeExperience(ObservableList<Experience> items, Experience item) {
         removeKeepingOne(items, item);
     }
 
-    public void duplicateProject(ObservableList<Projects> items, int index) {
-        duplicate(items, index, Projects::copy);
+    public void addProject(ObservableList<Projects> items, int index) {
+        addEmptyAfter(items, index, Projects::new);
     }
 
     public void removeProject(ObservableList<Projects> items, Projects item) {
         removeKeepingOne(items, item);
     }
 
-    public void duplicateAward(ObservableList<AwardsCerts> items, int index) {
-        duplicate(items, index, AwardsCerts::copy);
+    public void addAward(ObservableList<AwardsCerts> items, int index) {
+        addEmptyAfter(items, index, AwardsCerts::new);
     }
 
     public void removeAward(ObservableList<AwardsCerts> items, AwardsCerts item) {
@@ -103,9 +102,9 @@ public class OnboardingStepController {
     public void updateAwardDate(AwardsCerts item, String value) { item.setDateIssued(value); }
     public void updateAwardDescription(AwardsCerts item, String value) { item.setDescription(value); }
 
-    private <T> void duplicate(ObservableList<T> items, int index, Function<T, T> copier) {
-        T item = items.get(index);
-        items.add(index + 1, copier.apply(item));
+    private <T> void addEmptyAfter(ObservableList<T> items, int index, Supplier<T> itemFactory) {
+        items.get(index);
+        items.add(index + 1, itemFactory.get());
     }
 
     private <T> void removeKeepingOne(ObservableList<T> items, T item) {
