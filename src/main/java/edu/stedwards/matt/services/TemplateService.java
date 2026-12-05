@@ -21,9 +21,11 @@ import edu.stedwards.matt.dao.AwardsCertsDAO;
 import edu.stedwards.matt.dao.EducationDAO;
 import edu.stedwards.matt.dao.ExperienceDAO;
 import edu.stedwards.matt.dao.ProjectsDAO;
+import edu.stedwards.matt.dao.SettingsDAO;
 import edu.stedwards.matt.dao.SkillDAO;
 import edu.stedwards.matt.dao.TemplateDAO;
 import edu.stedwards.matt.dao.UserDAO;
+import edu.stedwards.matt.models.OnboardingSession;
 import edu.stedwards.matt.models.entity.AwardsCerts;
 import edu.stedwards.matt.models.entity.Education;
 import edu.stedwards.matt.models.entity.Experience;
@@ -38,11 +40,12 @@ import org.jsoup.Jsoup;
 public class TemplateService {
     private static final String OLLAMA_GENERATE_URL = "http://localhost:11434/api/generate";
     private static final String OLLAMA_CHAT_URL = "http://localhost:11434/api/chat";
-    private static final String MODEL_NAME = "llama3.2:3b";
+    private static final String DEFAULT_MODEL_NAME = "llama3.2:3b";
     private static final Pattern BRACKET_FIELD_PATTERN = Pattern.compile("\\[([^\\[\\]]+)\\]");
 
     private final TemplateStorageService storageService = new TemplateStorageService();
     private final TemplateFieldParserService fieldParser = new TemplateFieldParserService();
+    private final SettingsDAO settingsDAO = new SettingsDAO();
 
     /** Loads a saved template and generates a job-specific version via conversational field-by-field AI filling. */
     public String generateApplicationDocument(Template template, JobPosting job, User signedInUser) throws Exception {
@@ -88,7 +91,9 @@ public class TemplateService {
         // System.out.println("===== Applicant context sent to Ollama =====\n" + userContext);
         // System.out.println("===== Job context sent to Ollama =====\n" + jobContext);
 
-        String filledHtml = generateMaterialConversational(htmlTemplate, userContext, jobContext, progressCallback);
+        String modelName = resolveModelName(user.getUserID());
+        String filledHtml = generateMaterialConversational(
+                htmlTemplate, userContext, jobContext, progressCallback, modelName);
 
         List<String> missing = findUnfilledFields(filledHtml);
         if (!missing.isEmpty()) {
@@ -109,6 +114,16 @@ public class TemplateService {
             String userContext,
             String jobContext,
             BiConsumer<Integer, Integer> progressCallback) {
+        return generateMaterialConversational(
+                htmlTemplate, userContext, jobContext, progressCallback, resolveModelName(null));
+    }
+
+    private String generateMaterialConversational(
+            String htmlTemplate,
+            String userContext,
+            String jobContext,
+            BiConsumer<Integer, Integer> progressCallback,
+            String modelName) {
 
         if (htmlTemplate == null || htmlTemplate.isBlank()) {
             return "";
@@ -141,7 +156,7 @@ public class TemplateService {
                 + "I will now ask you to fill in one field at a time in order. Reply with only READY.";
 
         messages.add(chatMessage("user", initialPrompt));
-        String ack = sendChatToOllama(messages);
+        String ack = sendChatToOllama(messages, modelName);
         messages.add(chatMessage("assistant", ack));
 
         // Loop through every dynamic field one at a time
@@ -159,7 +174,7 @@ public class TemplateService {
                     + token + " so it flows naturally from the preceding text. Do not include brackets, labels, or commentary.";
 
             messages.add(chatMessage("user", fieldPrompt));
-            String aiReply = cleanFieldValue(sendChatToOllama(messages));
+            String aiReply = cleanFieldValue(sendChatToOllama(messages, modelName));
             messages.add(chatMessage("assistant", aiReply));
 
             filledValues.put(rawField, aiReply);
@@ -382,6 +397,28 @@ public class TemplateService {
 
     // ==================== Private Helpers ====================
 
+    /** Loads the user's saved Ollama model from Settings, or falls back to DEFAULT_MODEL_NAME. */
+    private String resolveModelName(Integer explicitUserId) {
+        try {
+            int userId = explicitUserId != null ? explicitUserId : 0;
+            if (userId <= 0) {
+                User sessionUser = OnboardingSession.getInstance().getUserProfile();
+                if (sessionUser != null) {
+                    userId = sessionUser.getUserID();
+                }
+            }
+            if (userId > 0) {
+                String savedModel = settingsDAO.getOllamaModelName(userId);
+                if (savedModel != null && !savedModel.isBlank()) {
+                    return savedModel.trim();
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Could not load saved Ollama model, using default: " + e.getMessage());
+        }
+        return DEFAULT_MODEL_NAME;
+    }
+
     private static List<String> extractOrderedBracketFields(String htmlTemplate) {
         Set<String> ordered = new LinkedHashSet<>();
         Matcher matcher = BRACKET_FIELD_PATTERN.matcher(htmlTemplate == null ? "" : htmlTemplate);
@@ -431,8 +468,9 @@ public class TemplateService {
         return "{\"role\":\"" + role + "\",\"content\":\"" + escapeJson(content) + "\"}";
     }
 
-    private String sendChatToOllama(List<String> messageJsonObjects) {
-        String payload = "{\"model\":\"" + MODEL_NAME + "\",\"stream\":false,\"messages\":["
+    private String sendChatToOllama(List<String> messageJsonObjects, String modelName) {
+        String activeModel = (modelName == null || modelName.isBlank()) ? DEFAULT_MODEL_NAME : modelName;
+        String payload = "{\"model\":\"" + escapeJson(activeModel) + "\",\"stream\":false,\"messages\":["
                 + String.join(",", messageJsonObjects) + "]}";
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         HttpRequest request = HttpRequest.newBuilder()
@@ -456,7 +494,8 @@ public class TemplateService {
     }
 
     private String sendToOllama(String prompt) {
-        String payload = "{\"model\":\"" + MODEL_NAME + "\",\"prompt\":\"" + escapeJson(prompt)
+        String activeModel = resolveModelName(null);
+        String payload = "{\"model\":\"" + escapeJson(activeModel) + "\",\"prompt\":\"" + escapeJson(prompt)
                 + "\",\"stream\":false}";
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         HttpRequest request = HttpRequest.newBuilder()

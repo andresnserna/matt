@@ -54,20 +54,53 @@ public class ProfileController {
             OnboardingSession.getInstance().setUserProfile(sessionUser);
         }
 
-        String fullName = parsedData.getOrDefault("Full Name", "").trim();
-        if (!fullName.isEmpty()) {
-            String[] parts = fullName.split("\\s+", 2);
-            sessionUser.setFirstName(parts[0]);
-            if (parts.length > 1) {
-                sessionUser.setLastName(parts[1]);
+        String firstName = parsedData.getOrDefault("FirstName", "").trim();
+        String lastName = parsedData.getOrDefault("LastName", "").trim();
+        if (!firstName.isEmpty()) {
+            sessionUser.setFirstName(firstName);
+        }
+        if (!lastName.isEmpty()) {
+            sessionUser.setLastName(lastName);
+        }
+        if (firstName.isEmpty() && lastName.isEmpty()) {
+            String fullName = parsedData.getOrDefault("Full Name", "").trim();
+            if (!fullName.isEmpty()) {
+                String[] parts = fullName.split("\\s+", 2);
+                sessionUser.setFirstName(parts[0]);
+                if (parts.length > 1) {
+                    sessionUser.setLastName(parts[1]);
+                }
             }
         }
+
         if (!parsedData.getOrDefault("Email", "").isBlank()) {
             sessionUser.setEmail(parsedData.get("Email").trim());
         }
         if (!parsedData.getOrDefault("Phone", "").isBlank()) {
             sessionUser.setPhoneNumber(parsedData.get("Phone").trim());
         }
+        if (!parsedData.getOrDefault("Address1", "").isBlank()) {
+            sessionUser.setAddressLine1(parsedData.get("Address1").trim());
+        }
+        if (!parsedData.getOrDefault("Address2", "").isBlank()) {
+            sessionUser.setAddressLine2(parsedData.get("Address2").trim());
+        }
+        if (!parsedData.getOrDefault("City", "").isBlank()) {
+            sessionUser.setCity(parsedData.get("City").trim());
+        }
+        if (!parsedData.getOrDefault("State", "").isBlank()) {
+            sessionUser.setState(parsedData.get("State").trim());
+        }
+        if (!parsedData.getOrDefault("Zip", "").isBlank()) {
+            sessionUser.setZip(parsedData.get("Zip").trim());
+        }
+        if (!parsedData.getOrDefault("Summary", "").isBlank()) {
+            sessionUser.setSummary(parsedData.get("Summary").trim());
+        }
+
+        System.out.println("[ProfileController] Synced user: "
+                + sessionUser.getFirstName() + " " + sessionUser.getLastName()
+                + " | " + sessionUser.getEmail() + " | " + sessionUser.getPhoneNumber());
     }
 
     // 2. Day 5 Task: Connect saveUserProfile(Map) to OnboardingSession and ProfileService

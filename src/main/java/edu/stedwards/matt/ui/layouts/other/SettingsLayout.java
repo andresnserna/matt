@@ -1,6 +1,7 @@
 package edu.stedwards.matt.ui.layouts.other;
 
 import edu.stedwards.matt.dao.SettingsDAO;
+import edu.stedwards.matt.dao.UserDAO;
 import edu.stedwards.matt.models.OnboardingSession;
 import edu.stedwards.matt.models.entity.User;
 import edu.stedwards.matt.services.OllamaService;
@@ -395,8 +396,9 @@ public class SettingsLayout extends BorderPane {
       }
    }
 
-   /** Clear the signed-in user's session state before returning to the login screen. */
+   /** Clear the signed-in user's session state and Remember Me flag before returning to login. */
    protected void closeSession() {
+      new UserDAO().clearAllRememberMe();
       OnboardingSession.getInstance().clearSession();
    }
 
@@ -430,33 +432,67 @@ public class SettingsLayout extends BorderPane {
          }
       }
 
-      setFeedback("Saving settings...", false);
+      if (selectedModel == null || selectedModel.isBlank()) {
+         VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE,
+               "Please make sure Ollama is running and select an installed model before continuing.");
+         return;
+      }
+
+      setFeedback("Verifying Ollama and testing model \"" + selectedModel + "\"...", false);
+      LoadingDialog loading = new LoadingDialog();
+      if (getScene() != null && getScene().getWindow() != null) {
+         loading.show(getScene().getWindow(), "Testing Ollama model \"" + selectedModel + "\"...");
+      }
 
       Thread worker = new Thread(() -> {
          try {
-            if (selectedModel != null && !selectedModel.isBlank()) {
-               settingsDAO.setOllamaModelName(userId, selectedModel);
-               ollamaService.refreshModelSelection(selectedModel);
+            // 1. Verify Ollama is running (blocks OnboardingSetup Next and Settings Save if offline)
+            if (!ollamaService.checkSetupCanContinue()) {
+               Platform.runLater(() -> {
+                  loading.close();
+                  applyStatusIndicator("Disconnected");
+                  setFeedback("Ollama is not running.", true);
+                  VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE,
+                        "Ollama is not running on this machine. Please start Ollama and try again.");
+               });
+               return;
             }
+
+            // 2. Send a "hello" test to the selected model and verify it responds as the sender
+            boolean modelVerified = ollamaService.testModelConnection(selectedModel);
+            if (!modelVerified) {
+               Platform.runLater(() -> {
+                  loading.close();
+                  setFeedback("Model test failed for " + selectedModel + ".", true);
+                  VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE,
+                        "Model check failed for \"" + selectedModel + "\". Ollama did not return a valid response from that model.");
+               });
+               return;
+            }
+
+            // 3. Persist settings now that Ollama and the model are verified
+            settingsDAO.setOllamaModelName(userId, selectedModel);
             settingsDAO.setOllamaDownloadsLocation(userId, downloadsPath);
 
             String updatedStatus = ollamaService.getOllamaStatus();
             settingsDAO.updateOllamaStatus(userId, updatedStatus);
 
             Platform.runLater(() -> {
+               loading.close();
                applyStatusIndicator(updatedStatus);
-               if (selectedModel != null && !selectedModel.isBlank()) {
-                  updateModelDetails(selectedModel);
-               }
-               setFeedback("Settings saved.", false);
+               updateModelDetails(selectedModel);
+               setFeedback("Settings saved and model verified.", false);
                if (afterSave != null) {
                   afterSave.run();
                }
             });
          } catch (Exception e) {
             System.err.println("Error saving settings: " + e.getMessage());
-            Platform.runLater(() -> VisualElements.handleErrorPopup(this, e, JOptionPane.ERROR_MESSAGE,
-                  OtherScreenText.ERR_MSG_SETTINGS_SAVE));
+            Platform.runLater(() -> {
+               loading.close();
+               VisualElements.handleErrorPopup(this, e, JOptionPane.ERROR_MESSAGE,
+                     OtherScreenText.ERR_MSG_SETTINGS_SAVE);
+            });
          }
       }, "settings-save-thread");
       worker.setDaemon(true);

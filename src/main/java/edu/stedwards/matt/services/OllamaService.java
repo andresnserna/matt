@@ -20,6 +20,8 @@ public class OllamaService {
     private static final String OLLAMA_TAGS_URL = "http://localhost:11434/api/tags";
     private static final String OLLAMA_GENERATE_URL = "http://localhost:11434/api/generate";
     private static final Pattern TAG_NAME_PATTERN = Pattern.compile("\"name\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern RESPONSE_MODEL_PATTERN = Pattern.compile("\"model\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern RESPONSE_TEXT_PATTERN = Pattern.compile("\"response\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
 
     private final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(2))
@@ -134,14 +136,63 @@ public class OllamaService {
     }
 
     /**
-     * Check from the onboarding setup Next action whether Ollama is running and reachable.
-     * Return false when the check fails so the setup screen can show an error popup and
+     * Checks from the onboarding setup Next action whether Ollama is running and reachable.
+     * Returns false when the check fails so the setup screen can show an error popup and
      * remain on the current screen instead of navigating to résumé upload.
-     * TODO: JAVI implement the setup readiness check using the Ollama backend.
      */
     public boolean checkSetupCanContinue() {
-        // TODO: JAVI implement this check.
-        return false;
+        return isRunning();
+    }
+
+    /**
+     * Sends a simple "hello" prompt to the selected model and verifies that Ollama
+     * returns a non-empty response whose sender "model" field matches the requested model.
+     */
+    public boolean testModelConnection(String modelName) {
+        if (modelName == null || modelName.isBlank() || !isRunning()) {
+            return false;
+        }
+
+        String trimmedModel = modelName.trim();
+        String escapedModel = trimmedModel.replace("\\", "\\\\").replace("\"", "\\\"");
+        String payload = "{\"model\":\"" + escapedModel + "\",\"prompt\":\"hello\",\"stream\":false}";
+
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(OLLAMA_GENERATE_URL))
+                    .timeout(Duration.ofSeconds(45))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(payload))
+                    .build();
+
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200 || response.body() == null || response.body().isBlank()) {
+                return false;
+            }
+
+            String body = response.body();
+            Matcher modelMatcher = RESPONSE_MODEL_PATTERN.matcher(body);
+            if (!modelMatcher.find()) {
+                return false;
+            }
+            String returnedModel = modelMatcher.group(1).trim();
+
+            Matcher textMatcher = RESPONSE_TEXT_PATTERN.matcher(body);
+            boolean hasResponseText = textMatcher.find() && !textMatcher.group(1).isBlank();
+
+            boolean modelMatches = returnedModel.equalsIgnoreCase(trimmedModel)
+                    || returnedModel.equalsIgnoreCase(trimmedModel + ":latest")
+                    || (trimmedModel.endsWith(":latest")
+                        && returnedModel.equalsIgnoreCase(trimmedModel.substring(0, trimmedModel.length() - 7)));
+
+            return modelMatches && hasResponseText;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (IOException e) {
+            System.err.println("Model verification failed for '" + trimmedModel + "': " + e.getMessage());
+            return false;
+        }
     }
 
     /** Starts the Ollama server process if it is not already running. */

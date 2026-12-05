@@ -8,6 +8,7 @@ import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -25,13 +26,17 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import javafx.collections.FXCollections;
+import edu.stedwards.matt.dao.UserDAO;
+import edu.stedwards.matt.models.OnboardingSession;
 import edu.stedwards.matt.models.entity.AwardsCerts;
 import edu.stedwards.matt.models.entity.Education;
 import edu.stedwards.matt.models.entity.Experience;
 import edu.stedwards.matt.models.entity.JobPosting;
 import edu.stedwards.matt.models.entity.Projects;
 import edu.stedwards.matt.models.entity.Skill;
+import edu.stedwards.matt.models.entity.User;
 import edu.stedwards.matt.models.entity.Websites;
+import edu.stedwards.matt.services.UserService;
 import edu.stedwards.matt.ui.layouts.application.ApplicationConfirmFields;
 import edu.stedwards.matt.ui.layouts.application.ApplicationGenerateMaterials;
 import edu.stedwards.matt.ui.layouts.application.ApplicationHome;
@@ -88,13 +93,28 @@ public class Matt extends Application {
     // }
 
     /**
-     * 
-     * ?
+     * Starts the app, auto-logging in a remembered user if one is saved.
      */
     private void startNormalApplication(Stage stage) {
         stage.setTitle("Matt");
+
+        Parent root;
+        User remembered = new UserDAO().findRememberedUser();
+        if (remembered != null) {
+            OnboardingSession.getInstance().setUserProfile(remembered);
+            if (!new UserService().isOnboarded(remembered.getUserID())) {
+                root = new OnboardingWelcome();
+            } else {
+                MainLayout mainLayout = new MainLayout();
+                mainLayout.showStep(new ApplicationHome());
+                root = mainLayout;
+            }
+        } else {
+            root = new LoginLayout();
+        }
+
         stage.setScene(new Scene(
-                new LoginLayout(),
+                root,
                 StyleConstants.WINDOW_WIDTH,
                 StyleConstants.WINDOW_HEIGHT));
         AppStyle.apply(stage.getScene());

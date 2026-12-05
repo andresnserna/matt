@@ -264,4 +264,67 @@ public class UserDAO {
     private static boolean isSha256Hash(String value) {
         return value != null && value.matches("^[a-fA-F0-9]{64}$");
     }
+    /** Saves the Remember Me preference for a user (clearing any previously remembered user). */
+    public boolean setRememberMe(int userId, boolean rememberMe) {
+        try (Connection conn = DatabaseManager.getConnection()) {
+            try (PreparedStatement clearStmt = conn.prepareStatement("UPDATE user_profile SET remember_me = 0")) {
+                clearStmt.executeUpdate();
+            }
+            if (!rememberMe) {
+                return true;
+            }
+            try (PreparedStatement setStmt = conn.prepareStatement("UPDATE user_profile SET remember_me = 1 WHERE user_id = ?")) {
+                setStmt.setInt(1, userId);
+                return setStmt.executeUpdate() == 1;
+            }
+        } catch (SQLException e) {
+            System.err.println("Error saving remember_me preference: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** Clears Remember Me for all users (call on explicit logout). */
+    public void clearAllRememberMe() {
+        try (Connection conn = DatabaseManager.getConnection();
+             PreparedStatement stmt = conn.prepareStatement("UPDATE user_profile SET remember_me = 0")) {
+            stmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error clearing remember_me preference: " + e.getMessage());
+        }
+    }
+
+    /** Returns the user with remember_me = 1, or null if no user is set to auto-login. */
+    public User findRememberedUser() {
+        String sql = "SELECT user_id, username, password_hash, first_name, last_name, email, is_onboarded, " +
+                "phone, address_line_1, address_line_2, city, state, zip, summary, ollama_api_key " +
+                "FROM user_profile WHERE remember_me = 1 LIMIT 1";
+        try (Connection conn = DatabaseManager.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+            if (!rs.next()) {
+                return null;
+            }
+            User user = new User();
+            user.setUserID(rs.getInt("user_id"));
+            user.setUsername(rs.getString("username"));
+            user.setPasswordHash(rs.getString("password_hash"));
+            user.setFirstName(rs.getString("first_name"));
+            user.setLastName(rs.getString("last_name"));
+            user.setEmail(rs.getString("email"));
+            user.setOnboarded(rs.getInt("is_onboarded") != 0);
+            user.setPhoneNumber(rs.getString("phone"));
+            user.setAddressLine1(rs.getString("address_line_1"));
+            user.setAddressLine2(rs.getString("address_line_2"));
+            user.setCity(rs.getString("city"));
+            user.setState(rs.getString("state"));
+            user.setZip(rs.getString("zip"));
+            user.setSummary(rs.getString("summary"));
+            user.setOllamaApiKey(rs.getString("ollama_api_key"));
+            return user;
+        } catch (SQLException e) {
+            System.err.println("Error loading remembered user: " + e.getMessage());
+            return null;
+        }
+    }
+    
 }

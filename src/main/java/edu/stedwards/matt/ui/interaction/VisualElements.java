@@ -15,25 +15,26 @@ import java.util.function.IntConsumer;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
-import org.kordamp.ikonli.javafx.FontIcon;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
+import org.kordamp.ikonli.javafx.FontIcon;
 
 import com.github.weisj.jsvg.SVGDocument;
 import com.github.weisj.jsvg.parser.SVGLoader;
 import com.github.weisj.jsvg.ui.jfx.FXSVGCanvas;
+
 import edu.stedwards.matt.dao.UserDAO;
 import edu.stedwards.matt.models.OnboardingSession;
-import edu.stedwards.matt.services.UserService;
 import edu.stedwards.matt.models.entity.User;
+import edu.stedwards.matt.services.UserService;
 import edu.stedwards.matt.ui.TextStyles;
-import edu.stedwards.matt.ui.layouts.onboarding.OnboardingWelcome;
-import edu.stedwards.matt.ui.layouts.other.MainLayout;
-import fr.brouillard.oss.cssfx.CSSFX;
 import edu.stedwards.matt.ui.labels.ApplicationScreenText;
 import edu.stedwards.matt.ui.labels.LoginScreenText;
 import edu.stedwards.matt.ui.labels.MainScreenText;
 import edu.stedwards.matt.ui.labels.OnboardingScreenText;
 import edu.stedwards.matt.ui.labels.OtherScreenText;
+import edu.stedwards.matt.ui.layouts.onboarding.OnboardingWelcome;
+import edu.stedwards.matt.ui.layouts.other.MainLayout;
+import fr.brouillard.oss.cssfx.CSSFX;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
@@ -45,13 +46,13 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -402,8 +403,15 @@ public class VisualElements {
    }
 
    public static HBox buildCheckBoxWLabel() {
+      return buildCheckBoxWLabel(null);
+   }
+
+   public static HBox buildCheckBoxWLabel(Consumer<Boolean> onRememberMe) {
       CheckBox rememberMe = new CheckBox(LoginScreenText.REMEMBER_ME_CHECKBOX);
       rememberMe.getStyleClass().add("remember-me-checkbox");
+      if (onRememberMe != null) {
+         rememberMe.selectedProperty().addListener((obs, oldVal, newVal) -> onRememberMe.accept(newVal));
+      }
 
       HBox row = new HBox(8, rememberMe);
       row.setAlignment(Pos.CENTER_LEFT);
@@ -556,6 +564,12 @@ public class VisualElements {
    /** Builds the login form with icon fields, a remember option, a primary login action, and a sign-up link. */
    public static VBox buildLoginBox(BiConsumer<String, String> onLogin, EventHandler<ActionEvent> onSignup,
          double boxWidth, double fieldWidth, double buttonWidth) {
+      return buildLoginBox(onLogin, onSignup, null, boxWidth, fieldWidth, buttonWidth);
+   }
+
+   /** Builds the login form with icon fields, a remember option callback, a primary login action, and a sign-up link. */
+   public static VBox buildLoginBox(BiConsumer<String, String> onLogin, EventHandler<ActionEvent> onSignup,
+         Consumer<Boolean> onRememberMe, double boxWidth, double fieldWidth, double buttonWidth) {
       VBox box = new VBox(18);
       box.setAlignment(Pos.CENTER);
       box.setPrefWidth(boxWidth);
@@ -566,9 +580,15 @@ public class VisualElements {
       box.getChildren().addAll(
             Inputs.wrapInputFieldWithIcon(usernameField, LoginScreenText.USERNAME_ICON, "login-field"),
             Inputs.wrapInputFieldWithIcon(passwordField, LoginScreenText.PASSWORD_ICON, "login-field"),
-            buildCheckBoxWLabel());
+            buildCheckBoxWLabel(onRememberMe));
       Button login = Buttons.button(LoginScreenText.LOGIN_BUTTON, null, buttonWidth, "login-submit");
-      login.setOnAction(event -> onLogin.accept(usernameField.getText(), passwordField.getText()));
+      EventHandler<ActionEvent> submitLogin = event -> {
+         if (onLogin != null) {
+            onLogin.accept(usernameField.getText(), passwordField.getText());
+         }
+      };
+      login.setOnAction(submitLogin);
+      passwordField.setOnAction(submitLogin);
       Button signup = Buttons.button(LoginScreenText.SIGNUP_BUTTON, onSignup, 180, "signup-link-button");
       box.getChildren().addAll(login, signup);
       return box;
