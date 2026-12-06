@@ -81,12 +81,16 @@ public class ParserService {
                 .replace("\r", "\n")
                 .replace("Æ", "'")
                 .replace("╖", "- ");
-
-        // Collapse spaced-out single letters (e.g., "J A V I E R" -> "JAVIER") while keeping normal words intact
+    
         StringBuilder out = new StringBuilder(normalized.length());
         for (String line : normalized.split("\n", -1)) {
-            String collapsedLine = line.replaceAll("(?<!\\p{L})(\\p{L})\\s+(?=\\p{L}(?:\\s+\\p{L})+)", "$1");
-            out.append(collapsedLine).append("\n");
+            // 1. Collapse runs of spaced-out single letters (e.g., "J A V I E R" -> "JAVIER")
+            String collapsed = line.replaceAll("(?<!\\p{L})(\\p{L})\\s+(?=\\p{L}(?:\\s+\\p{L})+)", "$1");
+            // 2. Collapse a single trailing letter separated by a space at word end (e.g., "ZAVAL A" -> "ZAVALA", "EDUCATIO N" -> "EDUCATION")
+            collapsed = collapsed.replaceAll("(\\p{L}{2,})\\s+(\\p{L})(?=\\s|$|[:;,)])", "$1$2");
+            // 3. Normalize multiple horizontal spaces into one space
+            collapsed = collapsed.replaceAll("[ \\t]{2,}", " ").trim();
+            out.append(collapsed).append("\n");
         }
         if (out.length() > 0) {
             out.setLength(out.length() - 1);

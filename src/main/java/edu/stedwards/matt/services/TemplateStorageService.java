@@ -14,7 +14,7 @@ public class TemplateStorageService {
     private static final String TEMPLATE_DIR = "user_data/templates/";
 
     public void saveTemplate(Template template, String htmlContent) throws IOException {
-        //Ensure the directory exists
+        // Ensure the directory exists
         Files.createDirectories(Paths.get(TEMPLATE_DIR));
         
         // Keep an existing template's file when editing; give new templates unique files.
@@ -29,7 +29,7 @@ public class TemplateStorageService {
         Files.createDirectories(filePath.toAbsolutePath().getParent());
         Files.writeString(filePath, htmlContent);
         
-        //Update the Template object with the absolute path and save to SQLite
+        // Update the Template object with the absolute path and save to SQLite
         template.setFileLoc(filePath.toAbsolutePath().toString());
         
         TemplateDAO dao = new TemplateDAO();
@@ -50,9 +50,31 @@ public class TemplateStorageService {
         return "<p>File not found.</p>";
     }
 
-    /** Deletes a template's database row and stored HTML file. TODO: JAVI implement coordinated deletion. */
+    /** Deletes a template's database row and stored HTML file. */
     public boolean deleteTemplate(Template template) {
-        // TODO: JAVI
-        return false;
+        if (template == null) {
+            return false;
+        }
+
+        // 1. Delete the database record first if this template is saved in SQLite
+        if (template.getTemplateId() > 0) {
+            TemplateDAO dao = new TemplateDAO();
+            boolean deletedFromDb = dao.deleteTemplate(template.getTemplateId(), template.getUserId());
+            if (!deletedFromDb) {
+                return false;
+            }
+        }
+
+        // 2. Remove the stored HTML file on disk if present
+        String fileLoc = template.getFileLoc();
+        if (fileLoc != null && !fileLoc.isBlank()) {
+            try {
+                Files.deleteIfExists(Paths.get(fileLoc));
+            } catch (IOException e) {
+                System.err.println("Template removed from DB, but failed to delete HTML file '" + fileLoc + "': " + e.getMessage());
+            }
+        }
+
+        return true;
     }
 }

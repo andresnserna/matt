@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -88,9 +89,6 @@ public class TemplateService {
         String userContext = buildUserContext(user);
         String jobContext = buildJobContext(job);
 
-        // System.out.println("===== Applicant context sent to Ollama =====\n" + userContext);
-        // System.out.println("===== Job context sent to Ollama =====\n" + jobContext);
-
         String modelName = resolveModelName(user.getUserID());
         String filledHtml = generateMaterialConversational(
                 htmlTemplate, userContext, jobContext, progressCallback, modelName);
@@ -129,27 +127,27 @@ public class TemplateService {
             return "";
         }
 
-        // Preserve exact document order of all [bracketed] dynamic fields
         List<String> templateFieldList = extractOrderedBracketFields(htmlTemplate);
         if (templateFieldList.isEmpty()) {
             return htmlTemplate;
         }
 
+        String targetCompanyName = extractTargetCompanyName(jobContext);
         String workingPlainText = Jsoup.parse(htmlTemplate).text();
         List<String> messages = new ArrayList<>();
 
-        // System instructions for the entire conversation
         messages.add(chatMessage("system",
                 "You are an expert career assistant filling dynamic placeholders in a job application template one field at a time.\n"
                 + "STRICT RULES:\n"
                 + "1. NEVER lie, exaggerate, or invent employers, degrees, dates, projects, or skills. Use ONLY verified facts from the APPLICANT PROFILE.\n"
-                + "2. Tailor your wording to match the JOB POSTING naturally.\n"
-                + "3. Ensure your answer flows linguistically, grammatically, and stylistically from the preceding words and sentences.\n"
-                + "4. Return ONLY the exact text that goes inside the requested field—no brackets [ ], no field label, no quotation marks, no preamble, and no explanation."));
+                + "2. COMPANY DISAMBIGUATION: Never confuse the HIRING COMPANY (the target employer from the JOB POSTING) with the candidate's PAST EMPLOYERS from their work history. "
+                + "Generic placeholders such as [Company], [Company Name], [Employer], or [Organization] ALWAYS refer to the HIRING COMPANY from the JOB POSTING unless the field name or surrounding text explicitly refers to a past job.\n"
+                + "3. Tailor your wording to match the JOB POSTING naturally.\n"
+                + "4. Ensure your answer flows linguistically, grammatically, and stylistically from the preceding words and sentences.\n"
+                + "5. Return ONLY the exact text that goes inside the requested field—no brackets [ ], no field label, no quotation marks, no preamble, and no explanation."));
 
-        // Turn 1: Send userContext, jobContext, templateFieldList, and template
         String initialPrompt = "APPLICANT PROFILE (verified facts only):\n" + nullSafe(userContext) + "\n\n"
-                + "JOB POSTING:\n" + nullSafe(jobContext) + "\n\n"
+                + "JOB POSTING (target role and hiring company):\n" + nullSafe(jobContext) + "\n\n"
                 + "TEMPLATE FIELD LIST (in order):\n"
                 + templateFieldList.stream().map(f -> "- [" + f + "]").collect(Collectors.joining("\n")) + "\n\n"
                 + "TEMPLATE:\n" + workingPlainText + "\n\n"
@@ -159,7 +157,6 @@ public class TemplateService {
         String ack = sendChatToOllama(messages, modelName);
         messages.add(chatMessage("assistant", ack));
 
-        // Loop through every dynamic field one at a time
         Map<String, String> filledValues = new LinkedHashMap<>();
         int totalFields = templateFieldList.size();
 
@@ -167,9 +164,11 @@ public class TemplateService {
             String rawField = templateFieldList.get(i);
             String token = "[" + rawField + "]";
             String precedingContext = extractPrecedingContext(workingPlainText, token, 240);
+            String disambiguationNote = buildCompanyDisambiguationHint(rawField, precedingContext, targetCompanyName);
 
             String fieldPrompt = "Fill in ONLY the field: " + token + "\n"
                     + "Preceding text right before this field: \"" + precedingContext + "\"\n"
+                    + disambiguationNote
                     + "Based on the job description and truthful applicant profile, return ONLY the exact text that should replace "
                     + token + " so it flows naturally from the preceding text. Do not include brackets, labels, or commentary.";
 
@@ -179,7 +178,6 @@ public class TemplateService {
 
             filledValues.put(rawField, aiReply);
 
-            // Update the working plain text so subsequent fields see the actual preceding filled text
             if (!aiReply.isBlank()) {
                 workingPlainText = workingPlainText.replace(token, aiReply);
             }
@@ -189,7 +187,6 @@ public class TemplateService {
             }
         }
 
-        // Programmatically fill all fields in the HTML template and remove surrounding brackets
         return applyFieldsProgrammatically(htmlTemplate, filledValues, null);
     }
 
@@ -221,13 +218,13 @@ public class TemplateService {
         }
 
         List<Experience> experience = new ExperienceDAO().getForUser(userId);
-        context.append("\n=== CANDIDATE WORK EXPERIENCE ===\n");
+        context.append("\n=== CANDIDATE PAST WORK EXPERIENCE (PAST EMPLOYERS — NOT THE HIRING COMPANY) ===\n");
         if (experience.isEmpty()) context.append("None provided\n");
         for (int i = 0; i < experience.size(); i++) {
             Experience item = experience.get(i);
-            context.append("[Experience #").append(i + 1).append("] ");
-            context.append("Title: ").append(nullSafe(item.getJobTitle()))
-                   .append(" | Company: ").append(nullSafe(item.getCompanyName()))
+            context.append("[Past Experience #").append(i + 1).append("] ");
+            context.append("Past Title: ").append(nullSafe(item.getJobTitle()))
+                   .append(" | Past Employer: ").append(nullSafe(item.getCompanyName()))
                    .append(" | Dates: ").append(nullSafe(item.getStartDate())).append(" - ").append(nullSafe(item.getEndDate()))
                    .append("\n   Highlights: ").append(nullSafe(item.getDescription())).append("\n");
         }
@@ -271,9 +268,9 @@ public class TemplateService {
     /** Formats job fields by label so job requirements are distinct from applicant facts. */
     public String buildJobContext(JobPosting job) {
         StringBuilder context = new StringBuilder();
-        context.append("=== TARGET JOB POSTING ===\n");
+        context.append("=== TARGET JOB POSTING (THE EMPLOYER THE CANDIDATE IS APPLYING TO) ===\n");
         append(context, "Target Job Title", job.getJobTitle());
-        append(context, "Target Company Name", job.getCompanyName());
+        append(context, "Hiring Company (Target Employer)", job.getCompanyName());
         append(context, "Job Location", job.getLocation());
         if (job.getPayMin() > 0 || job.getPayMax() > 0) {
             String minimum = job.getPayMin() > 0 ? String.valueOf(job.getPayMin()) : "not specified";
@@ -347,7 +344,6 @@ public class TemplateService {
 
         String filledHtml = generateMaterialConversational(htmlTemplate, userContext, jobContextStr, progressCallback);
 
-        // Fallback: if any direct jobFields keys still remain unfilled, apply them programmatically
         if (jobFields != null && !jobFields.isEmpty()) {
             filledHtml = applyFieldsProgrammatically(filledHtml, jobFields, null);
         }
@@ -396,6 +392,46 @@ public class TemplateService {
     }
 
     // ==================== Private Helpers ====================
+
+    private static String extractTargetCompanyName(String jobContext) {
+        if (jobContext == null || jobContext.isBlank()) return "";
+        for (String line : jobContext.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("Hiring Company (Target Employer):")) {
+                return trimmed.substring("Hiring Company (Target Employer):".length()).trim();
+            }
+            if (trimmed.startsWith("Target Company Name:")) {
+                return trimmed.substring("Target Company Name:".length()).trim();
+            }
+            if (trimmed.startsWith("Company:")) {
+                return trimmed.substring("Company:".length()).trim();
+            }
+        }
+        return "";
+    }
+
+    private static String buildCompanyDisambiguationHint(String rawField, String precedingContext, String targetCompanyName) {
+        String lowerField = rawField == null ? "" : rawField.toLowerCase(Locale.ROOT);
+        boolean mentionsCompany = lowerField.contains("company")
+                || lowerField.contains("employer")
+                || lowerField.contains("organization");
+        if (!mentionsCompany) {
+            return "";
+        }
+
+        boolean looksLikePastEmployer = lowerField.contains("past")
+                || lowerField.contains("previous")
+                || lowerField.contains("former")
+                || lowerField.contains("prior");
+        if (looksLikePastEmployer) {
+            return "DISAMBIGUATION NOTE: This field asks for a PAST EMPLOYER from the applicant's work history—do NOT use the target hiring company.\n";
+        }
+        if (targetCompanyName != null && !targetCompanyName.isBlank()) {
+            return "DISAMBIGUATION NOTE: This field refers to the HIRING COMPANY the applicant is applying to ("
+                    + targetCompanyName + "), NOT any of the applicant's past employers.\n";
+        }
+        return "DISAMBIGUATION NOTE: Use the HIRING COMPANY from the JOB POSTING, NOT one of the applicant's past employers.\n";
+    }
 
     /** Loads the user's saved Ollama model from Settings, or falls back to DEFAULT_MODEL_NAME. */
     private String resolveModelName(Integer explicitUserId) {

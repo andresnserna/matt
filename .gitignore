@@ -64,3 +64,5 @@ src/test
 
 #user
 user_data
+*.onnx
+*.data

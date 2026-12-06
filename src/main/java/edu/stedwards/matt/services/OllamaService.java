@@ -76,7 +76,9 @@ public class OllamaService {
         if (parsed != null && !"Disconnected".equals(parsed)) {
             return parsed;
         }
-        return isRunning() ? "Idle" : "Disconnected";
+        boolean running = isRunning();
+        System.out.println("[OllamaService] getOllamaStatus -> ps status=" + parsed + ", isRunning=" + running);
+        return running ? "Idle" : "Disconnected";
     }
 
     /** Start or select the requested model as the active local runner. */
@@ -85,7 +87,7 @@ public class OllamaService {
             return;
         }
         if (!ensureRunning()) {
-            System.err.println("Cannot load model '" + modelName + "': Ollama server is not reachable.");
+            System.err.println("[OllamaService] Cannot load model '" + modelName + "': Ollama server is not reachable.");
             return;
         }
 
@@ -93,6 +95,7 @@ public class OllamaService {
         String payload = "{\"model\":\"" + escapedModel + "\",\"prompt\":\"\",\"stream\":false,\"keep_alive\":\"10m\"}";
 
         try {
+            System.out.println("[OllamaService] Preloading model '" + modelName + "' via " + OLLAMA_GENERATE_URL);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(OLLAMA_GENERATE_URL))
                     .timeout(Duration.ofSeconds(30))
@@ -100,14 +103,17 @@ public class OllamaService {
                     .POST(HttpRequest.BodyPublishers.ofString(payload))
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            System.out.println("[OllamaService] Preload response status=" + response.statusCode() + " for model '" + modelName + "'");
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                System.err.println("Ollama preload returned HTTP " + response.statusCode() + " for model " + modelName);
+                System.err.println("[OllamaService] Ollama preload returned HTTP " + response.statusCode() + " for model " + modelName);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            System.err.println("Model preload interrupted: " + e.getMessage());
+            System.err.println("[OllamaService] Model preload interrupted: " + e.getMessage());
+            e.printStackTrace();
         } catch (IOException e) {
-            System.err.println("Could not preload Ollama model '" + modelName + "': " + e.getMessage());
+            System.err.println("[OllamaService] Could not preload Ollama model '" + modelName + "': " + e.getMessage());
+            e.printStackTrace();
         }
     }
 
@@ -126,11 +132,17 @@ public class OllamaService {
                     .GET()
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            return response.statusCode() == 200;
+            boolean ok = response.statusCode() == 200;
+            if (!ok) {
+                System.err.println("[OllamaService] isRunning check got HTTP " + response.statusCode() + " from " + OLLAMA_TAGS_URL);
+            }
+            return ok;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            System.err.println("[OllamaService] isRunning interrupted: " + e.getMessage());
             return false;
         } catch (IOException e) {
+            System.err.println("[OllamaService] isRunning failed (" + e.getClass().getSimpleName() + "): " + e.getMessage());
             return false;
         }
     }
@@ -149,7 +161,12 @@ public class OllamaService {
      * returns a non-empty response whose sender "model" field matches the requested model.
      */
     public boolean testModelConnection(String modelName) {
-        if (modelName == null || modelName.isBlank() || !isRunning()) {
+        if (modelName == null || modelName.isBlank()) {
+            System.err.println("[OllamaService] testModelConnection: modelName is blank");
+            return false;
+        }
+        if (!isRunning()) {
+            System.err.println("[OllamaService] testModelConnection: Ollama is not running");
             return false;
         }
 
@@ -167,12 +184,14 @@ public class OllamaService {
 
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200 || response.body() == null || response.body().isBlank()) {
+                System.err.println("[OllamaService] testModelConnection failed: HTTP " + response.statusCode());
                 return false;
             }
 
             String body = response.body();
             Matcher modelMatcher = RESPONSE_MODEL_PATTERN.matcher(body);
             if (!modelMatcher.find()) {
+                System.err.println("[OllamaService] testModelConnection: missing model field in response");
                 return false;
             }
             String returnedModel = modelMatcher.group(1).trim();
@@ -185,12 +204,18 @@ public class OllamaService {
                     || (trimmedModel.endsWith(":latest")
                         && returnedModel.equalsIgnoreCase(trimmedModel.substring(0, trimmedModel.length() - 7)));
 
+            if (!modelMatches || !hasResponseText) {
+                System.err.println("[OllamaService] testModelConnection mismatch: requested=" + trimmedModel
+                        + ", returned=" + returnedModel + ", hasResponseText=" + hasResponseText);
+            }
             return modelMatches && hasResponseText;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            System.err.println("[OllamaService] testModelConnection interrupted: " + e.getMessage());
             return false;
         } catch (IOException e) {
-            System.err.println("Model verification failed for '" + trimmedModel + "': " + e.getMessage());
+            System.err.println("[OllamaService] Model verification failed for '" + trimmedModel + "': " + e.getMessage());
+            e.printStackTrace();
             return false;
         }
     }
@@ -202,6 +227,7 @@ public class OllamaService {
         }
 
         try {
+            System.out.println("[OllamaService] Ollama not reachable; attempting auto-start...");
             String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
             ProcessBuilder pb;
             if (os.contains("win")) {
@@ -217,16 +243,20 @@ public class OllamaService {
             for (int i = 0; i < 5; i++) {
                 Thread.sleep(1000);
                 if (isRunning()) {
-                    System.out.println("Ollama service started automatically.");
+                    System.out.println("[OllamaService] Ollama service started automatically.");
                     return true;
                 }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            System.err.println("[OllamaService] Auto-start interrupted: " + e.getMessage());
         } catch (Exception e) {
-            System.err.println("Could not auto-start Ollama: " + e.getMessage());
+            System.err.println("[OllamaService] Could not auto-start Ollama: " + e.getMessage());
+            e.printStackTrace();
         }
-        return isRunning();
+        boolean runningNow = isRunning();
+        System.err.println("[OllamaService] ensureRunning finished; isRunning=" + runningNow);
+        return runningNow;
     }
 
     /** Validates the API key format and verifies that the Ollama service is reachable. */
@@ -252,6 +282,7 @@ public class OllamaService {
 
             boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
+                System.err.println("[OllamaService] Command timed out after " + timeoutSeconds + "s: " + String.join(" ", command));
                 process.destroyForcibly();
                 return null;
             }
@@ -263,6 +294,7 @@ public class OllamaService {
             }
             return null;
         } catch (IOException e) {
+            System.err.println("[OllamaService] Failed running command '" + String.join(" ", command) + "': " + e.getMessage());
             return null;
         }
     }
@@ -287,8 +319,8 @@ public class OllamaService {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (IOException ignored) {
-            // Ollama is offline; return empty list cleanly
+        } catch (IOException e) {
+            System.err.println("[OllamaService] fetchModelsFromApi failed: " + e.getMessage());
         }
         return models;
     }

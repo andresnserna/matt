@@ -200,14 +200,28 @@ public class ApplicationGenerateMaterials extends BorderPane {
       Task<Path> task = new Task<>() {
          @Override protected Path call() throws Exception {
             String html = new TemplateService().generateApplicationDocument(template, selectedJob, signedInUser);
-            String fileName = display(selectedJob.getCompanyName(), "Application") + " - "
-                  + display(selectedJob.getJobTitle(), "Materials");
-            return new DocumentExportService().exportAsPDF(html, fileName);
+            String suffix = (template.getFilenameSuffix() != null && !template.getFilenameSuffix().isBlank())
+                  ? template.getFilenameSuffix()
+                  : template.getTemplateName();
+            return new DocumentExportService().exportAsPDF(
+                  html,
+                  display(selectedJob.getCompanyName(), "Application"),
+                  display(suffix, "Material"),
+                  signedInUser.getFirstName());
          }
       };
       task.setOnSucceeded(event -> {
          loadingDialog.close();
          selectedButton.setDisable(false);
+         Path savedPdf = task.getValue();
+         if (savedPdf != null) {
+            VisualElements.showMessageDialog(
+                  this,
+                  "Your PDF has been saved to:\n" + savedPdf.toAbsolutePath(),
+                  "PDF Saved",
+                  JOptionPane.INFORMATION_MESSAGE,
+                  null);
+         }
       });
       task.setOnFailed(event -> {
          loadingDialog.close();

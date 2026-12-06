@@ -3,8 +3,12 @@ package edu.stedwards.matt.ui.interaction;
 import java.net.URL;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
@@ -885,28 +889,70 @@ public class VisualElements {
       return timeLabel;
    }
 
-   private static String formatRelativeTime(String dateAdded) {
-      try {
-         String normalized = dateAdded.trim().replace(' ', 'T');
-         Instant createdAt;
-         try {
-            createdAt = Instant.parse(normalized);
-         } catch (DateTimeParseException ignored) {
-            createdAt = LocalDateTime.parse(normalized).toInstant(ZoneOffset.UTC);
-         }
+   /** Parses SQLite/ISO date_added strings into an Instant, handling UTC, offsets, local timestamps, and dates. */
+   public static Instant parseDateAdded(String dateAdded) {
+      if (dateAdded == null || dateAdded.isBlank()) {
+         return null;
+      }
+      String trimmed = dateAdded.trim();
 
-         long seconds = Math.max(0, Duration.between(createdAt, Instant.now()).getSeconds());
-         if (seconds < 60) return seconds + "s ago";
-         long minutes = seconds / 60;
-         if (minutes < 60) return minutes + "m ago";
-         long hours = minutes / 60;
-         if (hours < 24) return hours + "h ago";
-         long days = hours / 24;
-         if (days < 7) return days + "d ago";
-         return (days / 7) + "w ago";
-      } catch (DateTimeParseException | NullPointerException exception) {
+      if (trimmed.matches("^\\d{10,13}$")) {
+         long epoch = Long.parseLong(trimmed);
+         return trimmed.length() > 10 ? Instant.ofEpochMilli(epoch) : Instant.ofEpochSecond(epoch);
+      }
+
+      String normalized = trimmed.replace(' ', 'T');
+
+      try {
+         return Instant.parse(normalized);
+      } catch (DateTimeParseException ignored) { }
+
+      try {
+         return OffsetDateTime.parse(normalized).toInstant();
+      } catch (DateTimeParseException ignored) { }
+
+      try {
+         return ZonedDateTime.parse(normalized).toInstant();
+      } catch (DateTimeParseException ignored) { }
+
+      try {
+         LocalDateTime ldt = LocalDateTime.parse(normalized);
+         Instant asUtc = ldt.toInstant(ZoneOffset.UTC);
+         Instant now = Instant.now();
+         if (asUtc.isAfter(now.plusSeconds(5))) {
+            Instant asLocal = ldt.atZone(ZoneId.systemDefault()).toInstant();
+            if (!asLocal.isAfter(now.plusSeconds(5))) {
+               return asLocal;
+            }
+         }
+         return asUtc;
+      } catch (DateTimeParseException ignored) { }
+
+      try {
+         return LocalDate.parse(trimmed).atStartOfDay(ZoneId.systemDefault()).toInstant();
+      } catch (DateTimeParseException ignored) { }
+
+      return null;
+   }
+
+   private static String formatRelativeTime(String dateAdded) {
+      Instant createdAt = parseDateAdded(dateAdded);
+      if (createdAt == null) {
          return "Time unavailable";
       }
+
+      long seconds = Duration.between(createdAt, Instant.now()).getSeconds();
+      if (seconds < 5) return "Just now";
+      if (seconds < 60) return seconds + "s ago";
+      long minutes = seconds / 60;
+      if (minutes < 60) return minutes + "m ago";
+      long hours = minutes / 60;
+      if (hours < 24) return hours + "h ago";
+      long days = hours / 24;
+      if (days < 7) return days + "d ago";
+      if (days < 30) return (days / 7) + "w ago";
+      if (days < 365) return (days / 30) + "mo ago";
+      return (days / 365) + "y ago";
    }
 
    private static VBox detailSection(String title, String content) {

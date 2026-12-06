@@ -1,5 +1,8 @@
 package edu.stedwards.matt.services;
 
+import edu.stedwards.matt.dao.SettingsDAO;
+import edu.stedwards.matt.models.OnboardingSession;
+import edu.stedwards.matt.models.entity.User;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import java.io.File;
@@ -21,6 +24,26 @@ public class DocumentExportService {
     private static final Path DEFAULT_DOWNLOADS_DIRECTORY =
             Path.of(System.getProperty("user.home"), "Downloads");
 
+    /** Resolves the signed-in user's configured downloads folder from Settings, or falls back to ~/Downloads. */
+    public Path resolveDownloadsDirectory() {
+        try {
+            User user = OnboardingSession.getInstance().getUserProfile();
+            if (user != null && user.getUserID() > 0) {
+                String savedPath = new SettingsDAO().getOllamaDownloadsLocation(user.getUserID());
+                if (savedPath != null && !savedPath.isBlank()) {
+                    Path configuredDir = Path.of(savedPath.trim());
+                    if (!Files.exists(configuredDir) || Files.isDirectory(configuredDir)) {
+                        return configuredDir;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[DocumentExportService] Could not resolve configured downloads folder, using default: "
+                    + e.getMessage());
+        }
+        return DEFAULT_DOWNLOADS_DIRECTORY;
+    }
+
     public void exportFinishedDocument(Stage currentStage, String documentContent, String defaultFileName) {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Save Application Material");
@@ -34,7 +57,7 @@ public class DocumentExportService {
         if (savedFile != null) {
             try {
                 Path targetPath = savedFile.toPath();
-                Path parentDir = targetPath.getParent() != null ? targetPath.getParent() : DEFAULT_DOWNLOADS_DIRECTORY;
+                Path parentDir = targetPath.getParent() != null ? targetPath.getParent() : resolveDownloadsDirectory();
                 String fileName = targetPath.getFileName().toString();
                 String baseName = fileName.toLowerCase().endsWith(".html")
                         ? fileName.substring(0, fileName.length() - 5)
@@ -52,14 +75,14 @@ public class DocumentExportService {
     /**
      * Converts generated HTML to PDF and saves it under:
      * [company name]_[filename suffix]_[user's firstname].pdf (with " (i)" collision handling)
-     * in the user's Downloads folder.
+     * in the user's configured downloads folder.
      */
     public Path exportAsPDF(
             String documentContent,
             String companyName,
             String filenameSuffix,
             String userFirstName) throws IOException {
-        return exportAsPDF(documentContent, companyName, filenameSuffix, userFirstName, DEFAULT_DOWNLOADS_DIRECTORY);
+        return exportAsPDF(documentContent, companyName, filenameSuffix, userFirstName, resolveDownloadsDirectory());
     }
 
     /**
@@ -77,7 +100,7 @@ public class DocumentExportService {
 
     /**
      * Backwards-compatible overload: saves a PDF using the supplied base filename
-     * with automatic " (i)" collision handling in the Downloads folder.
+     * with automatic " (i)" collision handling in the user's configured downloads folder.
      */
     public Path exportAsPDF(String documentContent, String defaultFileName) throws IOException {
         String safeName = (defaultFileName == null || defaultFileName.isBlank())
@@ -86,11 +109,11 @@ public class DocumentExportService {
         if (safeName.toLowerCase().endsWith(".pdf")) {
             safeName = safeName.substring(0, safeName.length() - 4);
         }
-        return writePdfToUniquePath(documentContent, safeName, DEFAULT_DOWNLOADS_DIRECTORY);
+        return writePdfToUniquePath(documentContent, safeName, resolveDownloadsDirectory());
     }
 
     private Path writePdfToUniquePath(String documentContent, String baseName, Path targetDirectory) throws IOException {
-        Path outputDir = (targetDirectory != null) ? targetDirectory : DEFAULT_DOWNLOADS_DIRECTORY;
+        Path outputDir = (targetDirectory != null) ? targetDirectory : resolveDownloadsDirectory();
         Files.createDirectories(outputDir);
 
         Path output = FileNamingUtil.resolveUniqueFilePath(outputDir, baseName, ".pdf");

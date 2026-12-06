@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,7 +16,7 @@ public class TemplateDAO {
         String sql = "INSERT INTO template (folder_id, user_id, template_name, filename_suffix, file_loc) VALUES (?, ?, ?, ?, ?)";
 
         try (Connection conn = DatabaseManager.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+             PreparedStatement pstmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
 
             if (template.getFolderId() != null) {
                 pstmt.setInt(1, template.getFolderId());
@@ -28,7 +29,16 @@ public class TemplateDAO {
             pstmt.setString(4, template.getFilenameSuffix());
             pstmt.setString(5, template.getFileLoc());
 
-            return pstmt.executeUpdate() > 0;
+            int rowsAffected = pstmt.executeUpdate();
+            if (rowsAffected > 0) {
+                try (ResultSet generatedKeys = pstmt.getGeneratedKeys()) {
+                    if (generatedKeys.next()) {
+                        template.setTemplateId(generatedKeys.getInt(1));
+                    }
+                }
+                return true;
+            }
+            return false;
 
         } catch (SQLException e) {
             System.err.println("Error saving template to database: " + e.getMessage());
@@ -53,10 +63,18 @@ public class TemplateDAO {
         }
     }
 
-    /** Deletes a template row only when it belongs to the supplied user. TODO: JAVI implement the DELETE query. */
+    /** Deletes a template row only when it belongs to the supplied user. */
     public boolean deleteTemplate(int templateId, int userId) {
-        // TODO: JAVI
-        return false;
+        String sql = "DELETE FROM template WHERE template_id = ? AND user_id = ?";
+        try (Connection conn = DatabaseManager.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, templateId);
+            pstmt.setInt(2, userId);
+            return pstmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("Error deleting template from database: " + e.getMessage());
+            return false;
+        }
     }
 
     /** Fetch template buttons available to a user from the template table. */
