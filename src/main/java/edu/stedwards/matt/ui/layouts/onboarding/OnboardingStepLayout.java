@@ -1,17 +1,34 @@
 package edu.stedwards.matt.ui.layouts.onboarding;
 
-import javafx.scene.text.TextFlow;
-import edu.stedwards.matt.ui.TextStyles;
-import edu.stedwards.matt.ui.interaction.Buttons;
-import edu.stedwards.matt.ui.interaction.Inputs;
-import edu.stedwards.matt.ui.interaction.VisualElements;
-import edu.stedwards.matt.ui.labels.OnboardingScreenText;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
+
+import edu.stedwards.matt.controllers.OnboardingStepController;
+import edu.stedwards.matt.models.OnboardingSession;
 import edu.stedwards.matt.models.entity.AwardsCerts;
 import edu.stedwards.matt.models.entity.Education;
 import edu.stedwards.matt.models.entity.Experience;
 import edu.stedwards.matt.models.entity.Projects;
 import edu.stedwards.matt.models.entity.Skill;
 import edu.stedwards.matt.models.entity.Websites;
+import edu.stedwards.matt.ui.TextStyles;
+import edu.stedwards.matt.ui.interaction.Buttons;
+import edu.stedwards.matt.ui.interaction.Inputs;
+import edu.stedwards.matt.ui.interaction.VisualElements;
+import edu.stedwards.matt.ui.labels.OnboardingScreenText;
+import edu.stedwards.matt.ui.layouts.myinfo.MyInfoLayout;
+import edu.stedwards.matt.ui.layouts.other.MainLayout;
+import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -24,27 +41,20 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
-import javafx.geometry.Insets;
 import javafx.scene.layout.VBox;
-import javafx.collections.FXCollections;
-import javafx.collections.ListChangeListener;
-import javafx.collections.ObservableList;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.Supplier;
-import java.util.function.Consumer;
-import java.util.function.BiConsumer;
-
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
-import edu.stedwards.matt.controllers.OnboardingStepController;
+import javafx.scene.text.TextFlow;
 
 /**
  * Builds the onboarding layout for first-time or introductory user flow.
  */
 public class OnboardingStepLayout extends BorderPane {
+    private enum WizardStep {
+        EDUCATION, EXPERIENCE, PROJECTS, SKILLS, AWARDS, WEBSITES
+    }
+
     private final OnboardingStepController controller;
     private final Runnable onNextOverride;
+    private WizardStep activeStep = WizardStep.EDUCATION;
     private Node currentStep;
     private ObservableList<?> shownItems;
     private ListChangeListener<?> shownItemsListener;
@@ -61,7 +71,41 @@ public class OnboardingStepLayout extends BorderPane {
 
     /** Handles a request to return to the previous screen in the onboarding flow. */
     private void handleBack() {
-        // TODO: JAVI
+        if (onNextOverride != null) {
+            if (getScene() != null && getScene().getRoot() instanceof MainLayout mainLayout) {
+                mainLayout.showStep(new MyInfoLayout());
+            }
+            return;
+        }
+
+        OnboardingSession session = OnboardingSession.getInstance();
+        switch (activeStep) {
+            case EDUCATION -> {
+                if (getScene() != null) {
+                    getScene().setRoot(new OnboardingEnterInfo());
+                }
+            }
+            case EXPERIENCE -> {
+                education.setAll(session.getEducationList());
+                showEducationStep(education);
+            }
+            case PROJECTS -> {
+                experiences.setAll(session.getExperienceList());
+                showExperienceStep(experiences);
+            }
+            case SKILLS -> {
+                projects.setAll(session.getProjectsList());
+                showProjectsStep(projects);
+            }
+            case AWARDS -> {
+                skills.setAll(session.getSkillsList());
+                showSkillsStep(skills);
+            }
+            case WEBSITES -> {
+                awards.setAll(session.getAwardsList());
+                showAwardsStep(awards);
+            }
+        }
     }
 
     public void showStep(Node step) {
@@ -240,6 +284,7 @@ public class OnboardingStepLayout extends BorderPane {
     }
 
     public void showEducationStep(ObservableList<Education> dataItems) {
+        activeStep = WizardStep.EDUCATION;
         education = Objects.requireNonNull(dataItems, "education items");
         showEditableSections(education, OnboardingScreenText.EDU_TITLE, Education::new,
                 (items, index) -> controller.addEducation(items, index),
@@ -298,6 +343,7 @@ public class OnboardingStepLayout extends BorderPane {
     }
 
     public void showExperienceStep(ObservableList<Experience> dataItems) {
+        activeStep = WizardStep.EXPERIENCE;
         experiences = Objects.requireNonNull(dataItems, "experience items");
         showEditableSections(experiences, OnboardingScreenText.EXP_TITLE, Experience::new,
                 (items, index) -> controller.addExperience(items, index),
@@ -342,6 +388,7 @@ public class OnboardingStepLayout extends BorderPane {
     }
 
     public void showProjectsStep(ObservableList<Projects> dataItems) {
+        activeStep = WizardStep.PROJECTS;
         projects = Objects.requireNonNull(dataItems, "project items");
         showEditableSections(projects, OnboardingScreenText.PROJ_TITLE, Projects::new,
                 (items, index) -> controller.addProject(items, index),
@@ -378,6 +425,7 @@ public class OnboardingStepLayout extends BorderPane {
     }
 
     public void showSkillsStep(ObservableList<Skill> dataItems) {
+        activeStep = WizardStep.SKILLS;
         skills = Objects.requireNonNull(dataItems, "skill items");
         showEditableChipletSection(skills, OnboardingScreenText.SKL_TITLE, OnboardingScreenText.SKL_CONFIRM_MESSAGE,
                 buildSkillsSectionEditable(skills), (items, item) -> controller.removeSkill(items, item),
@@ -449,6 +497,7 @@ public class OnboardingStepLayout extends BorderPane {
     }
 
     public void showAwardsStep(ObservableList<AwardsCerts> dataItems) {
+        activeStep = WizardStep.AWARDS;
         awards = Objects.requireNonNull(dataItems, "award items");
         showEditableSections(awards, OnboardingScreenText.AWDCT_TITLE, AwardsCerts::new,
                 (items, index) -> controller.addAward(items, index),
@@ -476,6 +525,7 @@ public class OnboardingStepLayout extends BorderPane {
     }
 
     public void showWebsitesStep(ObservableList<Websites> dataItems) {
+        activeStep = WizardStep.WEBSITES;
         websites = Objects.requireNonNull(dataItems, "website items");
         showEditableChipletSection(websites, OnboardingScreenText.WEB_TITLE, OnboardingScreenText.WEB_CONFIRM_MESSAGE,
                 buildWebsitesSectionEditable(websites), (items, item) -> controller.removeWebsite(items, item),
@@ -553,55 +603,142 @@ public class OnboardingStepLayout extends BorderPane {
     }
 
     public void populateEducationFromParsedData(Map<String, String> parsedData) {
-        String institution = parsedData.getOrDefault("Education_Institution", "");
-        String degree = parsedData.getOrDefault("Education_Degree", "");
-        if (!institution.isBlank() || !degree.isBlank()) {
+        addIndexedOrSingleEntries(parsedData, "Education_Institution", "Education_Degree", (index, inst, deg) -> {
             Education edu = new Education();
-            edu.setInstitution(institution);
-            edu.setDegree(degree);
+            edu.setInstitution(inst);
+            edu.setDegree(deg);
+            String gradDate = resolveEntryValue(parsedData, "Education_EndDate", index);
+            String gpaVal = resolveEntryValue(parsedData, "Education_Gpa", index);
+            if (!gradDate.isBlank()) {
+                edu.setEndDate(gradDate);
+            }
+            if (!gpaVal.isBlank()) {
+                edu.setGpa(gpaVal);
+            }
             education.add(edu);
-        }
+        });
     }
 
     public void populateExperienceFromParsedData(Map<String, String> parsedData) {
-        String company = parsedData.getOrDefault("Experience_Company", "");
-        String title = parsedData.getOrDefault("Experience_Title", "");
-        if (!company.isBlank() || !title.isBlank()) {
+        addIndexedOrSingleEntries(parsedData, "Experience_Company", "Experience_Title", (index, comp, title) -> {
             Experience exp = new Experience();
-            exp.setCompanyName(company);
+            exp.setCompanyName(comp);
             exp.setJobTitle(title);
+            String startDate = resolveEntryValue(parsedData, "Experience_StartDate", index);
+            String endDate = resolveEntryValue(parsedData, "Experience_EndDate", index);
+            if (!startDate.isBlank()) {
+                exp.setStartDate(startDate);
+            }
+            if (!endDate.isBlank()) {
+                exp.setEndDate(endDate);
+            }
             experiences.add(exp);
-        }
+        });
     }
 
     public void populateProjectsFromParsedData(Map<String, String> parsedData) {
-        String title = parsedData.getOrDefault("Project_Title", "");
-        String url = parsedData.getOrDefault("Project_Url", "");
-        if (!title.isBlank()) {
+        addIndexedOrSingleEntries(parsedData, "Project_Title", "Project_Url", (index, title, url) -> {
             Projects proj = new Projects();
             proj.setTitle(title);
             proj.setUrl(url);
             projects.add(proj);
-        }
+        });
     }
 
     public void populateSkillsFromParsedData(Map<String, String> parsedData) {
         String rawSkills = parsedData.getOrDefault("Skills", "");
-        if (!rawSkills.isBlank()) {
-            String[] skillArray = rawSkills.split(",");
-            for (String skillName : skillArray) {
-                controller.addSkill(skills, skillName.trim()); 
+        if (rawSkills.isBlank()) {
+            return;
+        }
+
+        // Strip "Bilingual:" prefix if present so language items parse cleanly
+        String normalized = rawSkills.replaceAll("(?i)\\bBilingual\\s*:\\s*", "");
+        List<String> entries = splitOutsideParentheses(normalized);
+
+        for (String entry : entries) {
+            String cleaned = entry.replaceAll("\\s+", " ").trim();
+            if (cleaned.isEmpty()) {
+                continue;
+            }
+            // If an item uses "Category: skill" and still has a colon, keep the skill part
+            if (cleaned.contains(":")) {
+                String afterColon = cleaned.substring(cleaned.indexOf(':') + 1).trim();
+                if (!afterColon.isEmpty()) {
+                    cleaned = afterColon;
+                }
+            }
+            cleaned = balanceParentheses(cleaned).trim();
+            if (!cleaned.isEmpty()) {
+                controller.addSkill(skills, cleaned);
             }
         }
     }
 
+    private static List<String> splitOutsideParentheses(String text) {
+        List<String> parts = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        int depth = 0;
+
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '(') {
+                depth++;
+                current.append(ch);
+            } else if (ch == ')') {
+                if (depth > 0) {
+                    depth--;
+                }
+                current.append(ch);
+            } else if ((ch == ',' || ch == ';') && depth == 0) {
+                parts.add(current.toString());
+                current.setLength(0);
+            } else {
+                current.append(ch);
+            }
+        }
+        if (current.length() > 0) {
+            parts.add(current.toString());
+        }
+        return parts;
+    }
+
+    private static String balanceParentheses(String text) {
+        int open = 0;
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '(') {
+                open++;
+                sb.append(ch);
+            } else if (ch == ')') {
+                if (open > 0) {
+                    open--;
+                    sb.append(ch);
+                }
+            } else {
+                sb.append(ch);
+            }
+        }
+        while (open > 0) {
+            sb.append(')');
+            open--;
+        }
+        return sb.toString();
+    }
+
     public void populateAwardsFromParsedData(Map<String, String> parsedData) {
-        String title = parsedData.getOrDefault("Award_Title", "");
-        if (!title.isBlank()) {
+        addIndexedOrSingleEntries(parsedData, "Award_Title", "Award_Issuer", (index, title, issuer) -> {
             AwardsCerts award = new AwardsCerts();
             award.setTitle(title);
+            if (!issuer.isBlank()) {
+                award.setIssuer(issuer);
+            }
+            String dateIssued = resolveEntryValue(parsedData, "Award_Date", index);
+            if (!dateIssued.isBlank()) {
+                award.setDateIssued(dateIssued);
+            }
             awards.add(award);
-        }
+        });
     }
 
     public void populateWebsitesFromParsedData(Map<String, String> parsedData) {
@@ -609,6 +746,42 @@ public class OnboardingStepLayout extends BorderPane {
         String url = parsedData.getOrDefault("Website_Url", "");
         if (!url.isBlank()) {
             controller.addWebsite(websites, platform, url);
+        }
+    }
+
+    @FunctionalInterface
+    private interface IndexedEntryCreator {
+        void create(Integer index, String primaryValue, String secondaryValue);
+    }
+
+    private static String resolveEntryValue(Map<String, String> parsedData, String baseKey, Integer index) {
+        if (index != null) {
+            String indexed = parsedData.getOrDefault(baseKey + "_" + index, "").trim();
+            if (!indexed.isEmpty()) {
+                return indexed;
+            }
+        }
+        return parsedData.getOrDefault(baseKey, "").trim();
+    }
+
+    private static void addIndexedOrSingleEntries(
+            Map<String, String> parsedData, String primaryBaseKey, String secondaryBaseKey,
+            IndexedEntryCreator creator) {
+        boolean foundIndexed = false;
+        for (int i = 1; i <= 10; i++) {
+            String pVal = parsedData.getOrDefault(primaryBaseKey + "_" + i, "").trim();
+            String sVal = parsedData.getOrDefault(secondaryBaseKey + "_" + i, "").trim();
+            if (!pVal.isEmpty() || !sVal.isEmpty()) {
+                creator.create(i, pVal, sVal);
+                foundIndexed = true;
+            }
+        }
+        if (!foundIndexed) {
+            String pVal = parsedData.getOrDefault(primaryBaseKey, "").trim();
+            String sVal = parsedData.getOrDefault(secondaryBaseKey, "").trim();
+            if (!pVal.isEmpty() || !sVal.isEmpty()) {
+                creator.create(null, pVal, sVal);
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -21,6 +22,7 @@ public class ParserService {
 
     private static final String OLLAMA_URL = "http://localhost:11434/api/generate";
     private static final String DEFAULT_MODEL_NAME = "llama3.2:3b";
+    private static final int MAX_MULTI_CARD_ITEMS = 6;
 
     private final OllamaService ollamaService = new OllamaService();
     private final SettingsDAO settingsDAO = new SettingsDAO();
@@ -68,6 +70,38 @@ public class ParserService {
             System.err.println("Could not load saved Ollama model, using default: " + e.getMessage());
         }
         return DEFAULT_MODEL_NAME;
+    }
+
+    private String normalizeResumeText(String rawText) {
+        if (rawText == null || rawText.isBlank()) {
+            return "";
+        }
+        String normalized = rawText.trim()
+                .replace("\r\n", "\n")
+                .replace("\r", "\n")
+                .replace("Æ", "'")
+                .replace("╖", "- ");
+
+        // Collapse spaced-out single letters (e.g., "J A V I E R" -> "JAVIER") while keeping normal words intact
+        StringBuilder out = new StringBuilder(normalized.length());
+        for (String line : normalized.split("\n", -1)) {
+            String collapsedLine = line.replaceAll("(?<!\\p{L})(\\p{L})\\s+(?=\\p{L}(?:\\s+\\p{L})+)", "$1");
+            out.append(collapsedLine).append("\n");
+        }
+        if (out.length() > 0) {
+            out.setLength(out.length() - 1);
+        }
+        return out.toString().trim();
+    }
+
+    private String normalizeJobText(String rawText) {
+        if (rawText == null || rawText.isBlank()) {
+            return "";
+        }
+        return normalizeResumeText(rawText)
+                .replace("\"", "'")
+                .replace("\n", " ")
+                .trim();
     }
 
     private String escapeJson(String value) {
@@ -190,13 +224,16 @@ public class ParserService {
             }
             if (bestUrl != null) {
                 resumeData.put("Website_Url", bestUrl);
-                if (!resumeData.containsKey("Website_Platform")) {
-                    String lower = bestUrl.toLowerCase();
-                    if (lower.contains("github.com")) resumeData.put("Website_Platform", "GitHub");
-                    else if (lower.contains("linkedin.com")) resumeData.put("Website_Platform", "LinkedIn");
-                    else resumeData.put("Website_Platform", "Website");
-                }
             }
+        }
+
+        // Infer platform if a URL is present without a platform label
+        String websiteUrl = resumeData.get("Website_Url");
+        if (websiteUrl != null && !websiteUrl.isBlank() && !resumeData.containsKey("Website_Platform")) {
+            String lower = websiteUrl.toLowerCase();
+            if (lower.contains("github.com")) resumeData.put("Website_Platform", "GitHub");
+            else if (lower.contains("linkedin.com")) resumeData.put("Website_Platform", "LinkedIn");
+            else resumeData.put("Website_Platform", "Website");
         }
     }
 
@@ -256,8 +293,7 @@ public class ParserService {
         }
 
         String modelName = resolveModelName();
-        String safeRaw = rawText == null ? "" : rawText;
-        String cleanText = safeRaw.replace("\"", "'").replace("\n", " ").replace("\r", " ");
+        String cleanText = normalizeJobText(rawText);
         String prompt = "Extract the following from the job description: Title, Company, Location, PayMin (number only), PayMax (number only), PayPeriod, Responsibilities, Requirements, NiceToHave, Benefits. "
                       + "Format EXACTLY as: Title: [val] | Company: [val] | Location: [val] | PayMin: [val] | PayMax: [val] | PayPeriod: [val] | Responsibilities: [val] | Requirements: [val] | NiceToHave: [val] | Benefits: [val]. "
                       + "Do not add any other conversational text. Text: " + cleanText;
@@ -268,7 +304,9 @@ public class ParserService {
                 + "\"stream\": false"
                 + "}";
 
-        HttpClient client = HttpClient.newHttpClient();
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
         int maxAttempts = 3;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -276,6 +314,7 @@ public class ParserService {
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(OLLAMA_URL))
                         .header("Content-Type", "application/json")
+                        .timeout(Duration.ofSeconds(90))
                         .POST(HttpRequest.BodyPublishers.ofString(jsonPayload))
                         .build();
 
@@ -347,17 +386,28 @@ public class ParserService {
         }
 
         String modelName = resolveModelName();
-        String cleanText = rawText == null ? "" : rawText.trim(); // TODO: maybe add volunteer exercise, certifications, and other fields to the prompt and parsing logic below
+        String cleanText = normalizeResumeText(rawText); // TODO: maybe add volunteer exercise, certifications, and other fields to the prompt and parsing logic below
         System.out.println("[ParserService] Extracted PDF text length: " + cleanText.length());
         System.out.println("[ParserService] First 200 chars:\n"
                 + cleanText.substring(0, Math.min(200, cleanText.length())));
 
-        String prompt = "You are a resume parser. Extract the candidate's information from the resume below and return ONLY a single flat JSON object with these exact string keys:\n"
-                + "{\"FirstName\":\"\",\"LastName\":\"\",\"Email\":\"\",\"Phone\":\"\",\"Address1\":\"\",\"Address2\":\"\",\"City\":\"\",\"State\":\"\",\"Zip\":\"\",\"Summary\":\"\",\"Skills\":\"\",\"EducationInstitution\":\"\",\"EducationDegree\":\"\",\"JobCompany\":\"\",\"JobTitle\":\"\",\"ProjectTitle\":\"\",\"ProjectUrl\":\"\",\"AwardTitle\":\"\",\"WebsitePlatform\":\"\",\"WebsiteUrl\":\"\"}\n"
+        String prompt = "You are a resume parser. Extract the candidate's information from the resume below and return ONLY a single flat JSON object.\n"
+                + "Include numbered keys (_1, _2, _3, ...) for every job, school, project, and award found so each becomes its own card:\n"
+                + "{\"FirstName\":\"\",\"LastName\":\"\",\"Email\":\"\",\"Phone\":\"\",\"Address1\":\"\",\"Address2\":\"\",\"City\":\"\",\"State\":\"\",\"Zip\":\"\",\"Summary\":\"\",\"Skills\":\"\","
+                + "\"EducationInstitution_1\":\"\",\"EducationDegree_1\":\"\",\"EducationGradDate_1\":\"\",\"EducationGpa_1\":\"\","
+                + "\"EducationInstitution_2\":\"\",\"EducationDegree_2\":\"\",\"EducationGradDate_2\":\"\",\"EducationGpa_2\":\"\","
+                + "\"JobCompany_1\":\"\",\"JobTitle_1\":\"\",\"JobStartDate_1\":\"\",\"JobEndDate_1\":\"\","
+                + "\"JobCompany_2\":\"\",\"JobTitle_2\":\"\",\"JobStartDate_2\":\"\",\"JobEndDate_2\":\"\","
+                + "\"JobCompany_3\":\"\",\"JobTitle_3\":\"\",\"JobStartDate_3\":\"\",\"JobEndDate_3\":\"\","
+                + "\"ProjectTitle_1\":\"\",\"ProjectUrl_1\":\"\",\"ProjectTitle_2\":\"\",\"ProjectUrl_2\":\"\","
+                + "\"AwardTitle_1\":\"\",\"AwardIssuer_1\":\"\",\"AwardDate_1\":\"\","
+                + "\"AwardTitle_2\":\"\",\"AwardIssuer_2\":\"\",\"AwardDate_2\":\"\","
+                + "\"WebsitePlatform\":\"\",\"WebsiteUrl\":\"\"}\n"
                 + "Rules:\n"
                 + "- The candidate's full name is at the very top of the resume (even if ALL CAPS). Split it into FirstName and LastName.\n"
                 + "- Ignore anyone listed under REFERENCES when extracting FirstName, LastName, Email, or Phone.\n"
-                + "- For Skills, extract concise comma-separated skill names (e.g. Python, Java, MySQL, Git, Excel) instead of full sentences.\n"
+                + "- For Skills, return a flat comma-separated list of individual skill names only (no colons, categories, or proficiency notes).\n"
+                + "- Extract dates (such as graduation dates, job start/end dates, and award dates) and numeric values (such as GPA or graduation year) when present in the text.\n"
                 + "- For WebsitePlatform and WebsiteUrl, prefer GitHub, LinkedIn, or portfolio URLs anywhere in the resume.\n"
                 + "- Use \"\" for any field not present (do not invent an address or ZIP). Return ONLY valid JSON.\n\n"
                 + "Resume:\n" + cleanText;
@@ -370,7 +420,9 @@ public class ParserService {
                 + "\"options\": {\"temperature\": 0, \"num_ctx\": 8192}"
                 + "}";
 
-        HttpClient client = HttpClient.newHttpClient();
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
         int maxAttempts = 3;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -379,6 +431,7 @@ public class ParserService {
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(OLLAMA_URL))
                         .header("Content-Type", "application/json")
+                        .timeout(Duration.ofSeconds(180))
                         .POST(HttpRequest.BodyPublishers.ofString(jsonPayload))
                         .build();
 
@@ -409,13 +462,36 @@ public class ParserService {
                 putIfPresent(resumeData, "Summary", aiResponse, "Summary");
                 putIfPresent(resumeData, "Skills", aiResponse, "Skills");
 
+                for (int i = 1; i <= MAX_MULTI_CARD_ITEMS; i++) {
+                    putIfPresent(resumeData, "Education_Institution_" + i, aiResponse, "EducationInstitution_" + i);
+                    putIfPresent(resumeData, "Education_Degree_" + i, aiResponse, "EducationDegree_" + i);
+                    putIfPresent(resumeData, "Education_EndDate_" + i, aiResponse, "EducationGradDate_" + i);
+                    putIfPresent(resumeData, "Education_Gpa_" + i, aiResponse, "EducationGpa_" + i);
+                    putIfPresent(resumeData, "Experience_Company_" + i, aiResponse, "JobCompany_" + i);
+                    putIfPresent(resumeData, "Experience_Title_" + i, aiResponse, "JobTitle_" + i);
+                    putIfPresent(resumeData, "Experience_StartDate_" + i, aiResponse, "JobStartDate_" + i);
+                    putIfPresent(resumeData, "Experience_EndDate_" + i, aiResponse, "JobEndDate_" + i);
+                    putIfPresent(resumeData, "Project_Title_" + i, aiResponse, "ProjectTitle_" + i);
+                    putIfPresent(resumeData, "Project_Url_" + i, aiResponse, "ProjectUrl_" + i);
+                    putIfPresent(resumeData, "Award_Title_" + i, aiResponse, "AwardTitle_" + i);
+                    putIfPresent(resumeData, "Award_Issuer_" + i, aiResponse, "AwardIssuer_" + i);
+                    putIfPresent(resumeData, "Award_Date_" + i, aiResponse, "AwardDate_" + i);
+                }
+
+                // Backwards-compatible single keys if the model omits _1
                 putIfPresent(resumeData, "Education_Institution", aiResponse, "EducationInstitution");
                 putIfPresent(resumeData, "Education_Degree", aiResponse, "EducationDegree");
+                putIfPresent(resumeData, "Education_EndDate", aiResponse, "EducationGradDate");
+                putIfPresent(resumeData, "Education_Gpa", aiResponse, "EducationGpa");
                 putIfPresent(resumeData, "Experience_Company", aiResponse, "JobCompany");
                 putIfPresent(resumeData, "Experience_Title", aiResponse, "JobTitle");
+                putIfPresent(resumeData, "Experience_StartDate", aiResponse, "JobStartDate");
+                putIfPresent(resumeData, "Experience_EndDate", aiResponse, "JobEndDate");
                 putIfPresent(resumeData, "Project_Title", aiResponse, "ProjectTitle");
                 putIfPresent(resumeData, "Project_Url", aiResponse, "ProjectUrl");
                 putIfPresent(resumeData, "Award_Title", aiResponse, "AwardTitle");
+                putIfPresent(resumeData, "Award_Issuer", aiResponse, "AwardIssuer");
+                putIfPresent(resumeData, "Award_Date", aiResponse, "AwardDate");
                 putIfPresent(resumeData, "Website_Platform", aiResponse, "WebsitePlatform");
                 putIfPresent(resumeData, "Website_Url", aiResponse, "WebsiteUrl");
 
@@ -429,8 +505,11 @@ public class ParserService {
                 }
 
             } catch (Exception e) {
-                System.out.println("Error communicating with Ollama for resume parsing: " + e.getMessage());
-                showOllamaErrorPopup("Error communicating with Ollama while parsing résumé: " + e.getMessage());
+                System.err.println("[ParserService] Error communicating with Ollama ("
+                        + e.getClass().getSimpleName() + "): " + e.getMessage());
+                e.printStackTrace();
+                showOllamaErrorPopup("Error communicating with Ollama while parsing résumé: "
+                        + e.getClass().getSimpleName() + (e.getMessage() != null ? " - " + e.getMessage() : ""));
                 break;
             }
         }

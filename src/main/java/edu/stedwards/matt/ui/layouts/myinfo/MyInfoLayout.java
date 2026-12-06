@@ -7,6 +7,8 @@ import java.util.function.Consumer;
 import edu.stedwards.matt.controllers.OnboardingStepController;
 import edu.stedwards.matt.controllers.ProfileController;
 import edu.stedwards.matt.dao.MyInfoDAO;
+import edu.stedwards.matt.dao.UserDAO;
+import edu.stedwards.matt.models.OnboardingSession;
 import edu.stedwards.matt.models.entity.AwardsCerts;
 import edu.stedwards.matt.models.entity.Education;
 import edu.stedwards.matt.models.entity.Experience;
@@ -14,7 +16,6 @@ import edu.stedwards.matt.models.entity.Projects;
 import edu.stedwards.matt.models.entity.Skill;
 import edu.stedwards.matt.models.entity.User;
 import edu.stedwards.matt.models.entity.Websites;
-import edu.stedwards.matt.controllers.ProfileController;
 import edu.stedwards.matt.ui.TextStyles;
 import edu.stedwards.matt.ui.interaction.VisualElements;
 import edu.stedwards.matt.ui.labels.MyInfoScreenText;
@@ -120,10 +121,25 @@ public class MyInfoLayout extends BorderPane {
       return String.join(separator, present);
    }
 
-   /** Loads the signed-in user's profile from SQLite (or returns null if unavailable). */
+   /** Loads the signed-in user's profile from ProfileController/session/SQLite (or returns null if unavailable). */
    protected User loadProfile() {
       User profile = profileController.getCurrentUserProfile();
-      return (profile != null && profile.getUserID() > 0) ? profile : null;
+      if (profile != null && profile.getUserID() > 0) {
+         return profile;
+      }
+
+      User sessionUser = OnboardingSession.getInstance().getUserProfile();
+      if (sessionUser != null && sessionUser.getUserID() > 0) {
+         return sessionUser;
+      }
+
+      User remembered = new UserDAO().findRememberedUser();
+      if (remembered != null && remembered.getUserID() > 0) {
+         OnboardingSession.getInstance().setUserProfile(remembered);
+         return remembered;
+      }
+
+      return null;
    }
 
    /**
