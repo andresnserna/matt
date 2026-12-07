@@ -971,12 +971,20 @@ public class VisualElements {
       String message = unavailableMessage;
       if (available) {
          int band = Math.min(5, (int) Math.floor(score * 5.0) + 1);
+         // message = switch (band) {
+         //    case 1 -> oneOfFive;
+         //    case 2 -> twoOfFive;
+         //    case 3 -> threeOfFive;
+         //    case 4 -> fourOfFive;
+         //    default -> fiveOfFive;
+         // };
+         // changing message order because 1 is least likely scam and 5 is most likely scam
          message = switch (band) {
-            case 1 -> oneOfFive;
-            case 2 -> twoOfFive;
+            case 1 -> fiveOfFive;
+            case 2 -> fourOfFive;
             case 3 -> threeOfFive;
-            case 4 -> fourOfFive;
-            default -> fiveOfFive;
+            case 4 -> twoOfFive;
+            default -> oneOfFive;
          };
       }
 

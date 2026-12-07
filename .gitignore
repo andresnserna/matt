@@ -66,3 +66,8 @@ src/test
 user_data
 *.onnx
 *.data
+
+# scam bert
+scam-bert/
+*onnx
+*.data

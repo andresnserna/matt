@@ -72,7 +72,7 @@ if data_path.exists():
     print("External weights:", data_path.resolve())
 print("Vocab file:   ", vocab_dest.resolve())
 
-# Optional sanity check if onnxruntime is installed in the Python export env
+# sanity check if onnxruntime is installed in the Python export env
 try:
     import importlib
 

@@ -106,6 +106,7 @@ public class ApplicationScoreService {
             double score = classifier.predictFakeJobProbability(text);
             double rounded = Math.round(score * 10000.0) / 10000.0;
             job.setSpamScore(rounded);
+            System.out.println("[ApplicationScoreService] Spam score for job ID " + job.getJobpostId() + ": " + rounded);
             if (job.getJobpostId() > 0) {
                 jobDAO.updateJob(job);
             }
