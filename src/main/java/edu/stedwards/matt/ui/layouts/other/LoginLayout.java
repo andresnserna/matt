@@ -8,6 +8,7 @@ import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
+import edu.stedwards.matt.dao.UserDAO;
 import edu.stedwards.matt.models.OnboardingSession;
 import edu.stedwards.matt.models.entity.User;
 import edu.stedwards.matt.services.UserService;
@@ -24,6 +25,7 @@ import edu.stedwards.matt.ui.interaction.VisualElements;
 public class LoginLayout extends VBox {
     
     private final Label errorLabel = new Label();
+    private boolean rememberMe = false;
 
     public LoginLayout() {
         setSpacing(12);
@@ -32,20 +34,20 @@ public class LoginLayout extends VBox {
 
         errorLabel.setStyle("-fx-text-fill: #d32f2f; -fx-font-weight: bold;");
 
-        // Pass extracted credentials to handleLogin and pass click ActionEvent to handleSignup
+        // Pass extracted credentials to handleLogin, signup click to handleSignup, and Remember Me toggle to handleRememberMe
         getChildren().add(VisualElements.buildLoginBox(
-            (username, password) -> handleLogin(username, password), 
-            event -> handleSignup(event), 
+            (username, password) -> handleLogin(username, password),
+            event -> handleSignup(event),
+            this::handleRememberMe,
             342, 206, 246
         ));
 
         getChildren().add(errorLabel);
     }
 
-    /** When Remember Me is selected, save the username in user settings for the next logged-out startup. */
-    public void handleRememberMe() {
-        // Typically involves saving a boolean to a local properties file or java.util.prefs.Preferences
-        System.out.println("Remember Me toggled.");
+    /** Tracks the Remember Me checkbox state so it can be persisted on successful login. */
+    public void handleRememberMe(boolean selected) {
+        this.rememberMe = selected;
     }
 
     /** Log the user in and start an app session with that user's data from the database. */
@@ -56,6 +58,7 @@ public class LoginLayout extends VBox {
         User user = userService.authenticate(username, password);
 
         if (user != null) {
+            new UserDAO().setRememberMe(user.getUserID(), rememberMe);
             OnboardingSession.getInstance().setUserProfile(user);
             if (!userService.isOnboarded(user.getUserID())) {
                 getScene().setRoot(new OnboardingWelcome());

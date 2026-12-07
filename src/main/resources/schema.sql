@@ -33,7 +33,8 @@ CREATE TABLE user_profile (
     ollama_api_key TEXT,
     ollama_model TEXT DEFAULT 'llama3.2:3b',
     download_path TEXT,
-    ollama_status TEXT DEFAULT 'Unknown'
+    ollama_status TEXT DEFAULT 'Unknown',
+    remember_me INTEGER NOT NULL DEFAULT 0 CHECK (remember_me IN (0, 1))
 );
 
 CREATE TABLE experience (

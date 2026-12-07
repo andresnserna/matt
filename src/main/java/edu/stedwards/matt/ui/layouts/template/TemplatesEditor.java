@@ -25,9 +25,9 @@ import org.w3c.dom.Element;
 import edu.stedwards.matt.controllers.TemplateEditorController;
 import edu.stedwards.matt.ui.interaction.Buttons;
 import edu.stedwards.matt.ui.interaction.VisualElements;
-import edu.stedwards.matt.models.entity.Template; // Added Import
+import edu.stedwards.matt.models.entity.Template;
 import edu.stedwards.matt.models.OnboardingSession;
-import edu.stedwards.matt.ui.layouts.other.MainLayout; // Added Import
+import edu.stedwards.matt.ui.layouts.other.MainLayout;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 
 /** Template authoring screen. Bracketed text in the editor is surfaced as selectable fields. */
@@ -37,8 +37,8 @@ public class TemplatesEditor extends BorderPane {
    private final FlowPane fields = new FlowPane(10, 10);
    private final Set<String> selectedFields = new LinkedHashSet<>();
    private final TemplateEditorController controller;
-   private final int templateId;
-   private final String fileLoc;
+   private int templateId;
+   private String fileLoc;
 
    public TemplatesEditor(TemplateEditorController controller) {
       this(controller, null, null, 0);
@@ -108,8 +108,7 @@ public class TemplatesEditor extends BorderPane {
       finish.getStyleClass().add("template-finish-button");
       Region footerSpacer = new Region();
       HBox.setHgrow(footerSpacer, Priority.ALWAYS);
-      
-      // FIX: Added event handlers so the buttons actually call the methods below
+
       save.setOnAction(event -> handleSave());
       finish.setOnAction(event -> handleFinish());
 
@@ -129,29 +128,32 @@ public class TemplatesEditor extends BorderPane {
 
    /** Save the current template content and dynamic fields to the database without leaving the editor. */
    public boolean handleSave() {
-      // Create and populate the Template model with the inputted name
-      Template template = new Template(); 
-      // Note: adjust 'setName' if your Template entity uses a different method name
+      Template template = new Template();
       template.setTemplateName(nameField.getText());
       template.setTemplateId(templateId);
       template.setFileLoc(fileLoc);
       var profile = OnboardingSession.getInstance().getUserProfile();
       if (profile != null) template.setUserId(profile.getUserID());
-      
-      // Pass the HTMLEditor instance and the Template object to the controller
-      return controller.saveTemplate(editor, template);
+
+      boolean saved = controller.saveTemplate(editor, template);
+      if (saved) {
+         if (template.getTemplateId() > 0) {
+            this.templateId = template.getTemplateId();
+         }
+         if (template.getFileLoc() != null && !template.getFileLoc().isBlank()) {
+            this.fileLoc = template.getFileLoc();
+         }
+      }
+      return saved;
    }
 
    /** Save the current template content and dynamic fields, then navigate to Main - Templates - Home. */
    public void handleFinish() {
       // 1. Save the template first
       if (!handleSave()) return;
-      
+
       // 2. Navigate back to the Templates Home screen
-      if (getScene() != null && getScene().getRoot() instanceof MainLayout) {
-          MainLayout mainLayout = (MainLayout) getScene().getRoot();
-          mainLayout.showStep(new TemplatesHome()); 
-      }
+      navigateToTemplatesHome();
    }
 
    /** Opens a Swing confirmation dialog before routing the user's choice to the delete handlers. */
@@ -170,14 +172,40 @@ public class TemplatesEditor extends BorderPane {
             });
    }
 
-   /** Handles confirmation of template deletion. TODO: JAVI implement the deletion behavior. */
+   /** Handles confirmation of template deletion and returns to Templates Home. */
    public void handleDeleteConfirmed() {
-      // TODO: JAVI
+      if (templateId <= 0 && (fileLoc == null || fileLoc.isBlank())) {
+         navigateToTemplatesHome();
+         return;
+      }
+
+      Template template = new Template();
+      template.setTemplateId(templateId);
+      template.setTemplateName(nameField.getText());
+      template.setFileLoc(fileLoc);
+      var profile = OnboardingSession.getInstance().getUserProfile();
+      if (profile != null) {
+         template.setUserId(profile.getUserID());
+      }
+
+      boolean deleted = controller.deleteTemplate(template);
+      if (deleted) {
+         navigateToTemplatesHome();
+      } else {
+         VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE,
+               "We couldn't delete this template. Please try again.");
+      }
    }
 
-   /** Handles cancellation of template deletion. TODO: JAVI implement any cancellation behavior. */
+   /** Handles cancellation of template deletion (stay in editor). */
    public void handleDeleteCancelled() {
-      // TODO: JAVI
+      // User cancelled; keep the template open in the editor without changes.
+   }
+
+   private void navigateToTemplatesHome() {
+      if (getScene() != null && getScene().getRoot() instanceof MainLayout mainLayout) {
+         mainLayout.showStep(new TemplatesHome());
+      }
    }
 
    private void installEditorSelectionStyle() {
@@ -254,6 +282,6 @@ public class TemplatesEditor extends BorderPane {
    private String toJavaScriptString(String value) {
       return "'" + value.replace("\\", "\\\\").replace("'", "\\'")
             .replace("\r", "\\r").replace("\n", "\\n")
-            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + "'";
+            .replace("\u2028", "\u2028").replace("\u2029", "\u2029") + "'";
    }
 }

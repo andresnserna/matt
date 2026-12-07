@@ -64,3 +64,10 @@ src/test
 
 #user
 user_data
+*.onnx
+*.data
+
+# scam bert
+scam-bert/
+*onnx
+*.data

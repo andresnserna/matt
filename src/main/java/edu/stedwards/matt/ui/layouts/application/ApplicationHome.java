@@ -1,5 +1,7 @@
 package edu.stedwards.matt.ui.layouts.application;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -43,10 +45,7 @@ public class ApplicationHome extends BorderPane {
    private final Consumer<ApplicationSummary> onOpenApplication;
 
    public ApplicationHome() {
-      // These empty lists will be replaced by your database fetch results later
       this(List.of(), List.of(), List.of(), null, null);
-      
-      // Fetch the actual applications when the screen loads
       loadApplicationsFromDatabase();
    }
 
@@ -69,7 +68,7 @@ public class ApplicationHome extends BorderPane {
       layout.setTop(title);
 
       VBox sections = new VBox(24,
-            buildSection(ApplicationScreenText.APPLICATIONS_THIS_WEEK, thisWeek, false),
+            buildSection(ApplicationScreenText.APPLICATIONS_THIS_WEEK, thisWeek, !thisWeek.isEmpty()),
             buildSection(ApplicationScreenText.APPLICATIONS_LAST_WEEK, lastWeek, false),
             buildSection(ApplicationScreenText.APPLICATIONS_MORE, older, false));
       sections.setFillWidth(true);
@@ -79,12 +78,11 @@ public class ApplicationHome extends BorderPane {
       layout.setCenter(scrollPane);
       BorderPane.setMargin(scrollPane, new Insets(24, 0, 12, 0));
 
-      // WIRE UP THE NEW APPLICATION BUTTON DIRECTLY
       Button newApplication = Buttons.button(FontAwesomeSolid.PLUS_CIRCLE,
             ApplicationScreenText.NEW_APPLICATION_BUTTON,
-            event -> handleNewApplication(), 
+            event -> handleNewApplication(),
             Region.USE_COMPUTED_SIZE, "new-application-button");
-            
+
       HBox footer = new HBox(newApplication);
       footer.setAlignment(Pos.CENTER_RIGHT);
       layout.setBottom(footer);
@@ -92,28 +90,38 @@ public class ApplicationHome extends BorderPane {
       return layout;
    }
 
-   /** Load application records from the database and populate the application cards. */
+   /** Load application records from the database and group them into This Week, Last Week, and More. */
    public void loadApplicationsFromDatabase() {
-      // 1. Fetch saved applications using JobDAO for the current logged-in user.
       int userId = currentUserId();
       List<JobPosting> jobs = new JobDAO().getRecentJobsForUser(userId, 100);
 
-      // 2. Carry each saved creation timestamp through to its existing application card.
-      List<ApplicationSummary> thisWeek = new ArrayList<>();
-      List<ApplicationSummary> lastWeek = new ArrayList<>();
-      List<ApplicationSummary> older = new ArrayList<>();
+      List<ApplicationSummary> thisWeekList = new ArrayList<>();
+      List<ApplicationSummary> lastWeekList = new ArrayList<>();
+      List<ApplicationSummary> olderList = new ArrayList<>();
+      Instant now = Instant.now();
+
       for (JobPosting job : jobs) {
          ApplicationSummary summary = new ApplicationSummary(
                job.getJobTitle() != null ? job.getJobTitle() : "",
                job.getCompanyName() != null ? job.getCompanyName() : "",
                0, "", 0, job.getJobpostId(), job.getDateAdded());
-         thisWeek.add(summary);
-      }
-      this.thisWeek = thisWeek;
-      this.lastWeek = lastWeek;
-      this.older = older;
 
-      // Rebuild the UI so the fetched application cards are displayed.
+         Instant createdAt = VisualElements.parseDateAdded(job.getDateAdded());
+         long days = createdAt == null ? 0 : Math.max(0, Duration.between(createdAt, now).toDays());
+
+         if (days < 7) {
+            thisWeekList.add(summary);
+         } else if (days < 14) {
+            lastWeekList.add(summary);
+         } else {
+            olderList.add(summary);
+         }
+      }
+
+      this.thisWeek = thisWeekList;
+      this.lastWeek = lastWeekList;
+      this.older = olderList;
+
       setCenter(buildApplicationHomeLayout());
    }
 
@@ -125,16 +133,16 @@ public class ApplicationHome extends BorderPane {
    /** Open the generate screen with the selected application's details and available templates. */
    public void handleApplicationCardSelected(ApplicationSummary selectedApp, int jobId) {
       System.out.println("Opening application for: " + selectedApp.companyName() + " (id=" + jobId + ")");
-      
-      // Traverse up to the MainLayout shell and swap the center view to Generate Materials
-      edu.stedwards.matt.ui.layouts.other.MainLayout shell = (edu.stedwards.matt.ui.layouts.other.MainLayout) this.getScene().getRoot();
+
+      edu.stedwards.matt.ui.layouts.other.MainLayout shell =
+            (edu.stedwards.matt.ui.layouts.other.MainLayout) this.getScene().getRoot();
       shell.showStep(new ApplicationGenerateMaterials(jobId));
    }
 
    /** Navigate to Main - Applications - Upload. */
    public void handleNewApplication() {
-      // Traverse up to the MainLayout shell and swap the center view to Upload Job
-      edu.stedwards.matt.ui.layouts.other.MainLayout shell = (edu.stedwards.matt.ui.layouts.other.MainLayout) this.getScene().getRoot();
+      edu.stedwards.matt.ui.layouts.other.MainLayout shell =
+            (edu.stedwards.matt.ui.layouts.other.MainLayout) this.getScene().getRoot();
       shell.showStep(new ApplicationUploadJob(job ->
             shell.showStep(new ApplicationConfirmFields(job))));
    }
@@ -160,14 +168,14 @@ public class ApplicationHome extends BorderPane {
       VBox cards = new VBox(14);
       cards.setFillWidth(true);
       cards.setMaxWidth(Double.MAX_VALUE);
-      
+
       for (ApplicationSummary application : applications) {
          // WIRE UP THE CARD CLICK DIRECTLY TO THE NAVIGATION METHOD
          Node card = VisualElements.buildApplicationListCard(
                application.jobTitle(), application.companyName(), application.dateAdded(), application.age(),
                application.timeUnit(), application.fileCount(),
                event -> handleApplicationCardSelected(application, application.jobId()));
-               
+
          cards.getChildren().add(card);
       }
       cards.setVisible(initiallyExpanded);

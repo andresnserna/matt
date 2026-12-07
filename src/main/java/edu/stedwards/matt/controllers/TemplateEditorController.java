@@ -71,10 +71,23 @@ public class TemplateEditorController {
         }
     }
 
-    /** Coordinates deletion of a saved template through the storage service. TODO: JAVI implement deletion flow. */
+    /** Coordinates deletion of a saved template through the storage service. */
     public boolean deleteTemplate(Template template) {
-        // TODO: JAVI
-        return false;
+        if (template == null) {
+            return false;
+        }
+        try {
+            boolean deleted = storageService.deleteTemplate(template);
+            if (deleted) {
+                System.out.println("Template deleted successfully!");
+            }
+            return deleted;
+        } catch (RuntimeException e) {
+            System.err.println("Failed to delete template: " + e.getMessage());
+            VisualElements.handleErrorPopup(null, e, JOptionPane.ERROR_MESSAGE,
+                    "We couldn't delete this template. Please try again.");
+            return false;
+        }
     }
 
     /**

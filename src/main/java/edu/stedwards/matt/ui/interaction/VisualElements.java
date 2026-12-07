@@ -3,8 +3,12 @@ package edu.stedwards.matt.ui.interaction;
 import java.net.URL;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
@@ -15,25 +19,26 @@ import java.util.function.IntConsumer;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
-import org.kordamp.ikonli.javafx.FontIcon;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
+import org.kordamp.ikonli.javafx.FontIcon;
 
 import com.github.weisj.jsvg.SVGDocument;
 import com.github.weisj.jsvg.parser.SVGLoader;
 import com.github.weisj.jsvg.ui.jfx.FXSVGCanvas;
+
 import edu.stedwards.matt.dao.UserDAO;
 import edu.stedwards.matt.models.OnboardingSession;
-import edu.stedwards.matt.services.UserService;
 import edu.stedwards.matt.models.entity.User;
+import edu.stedwards.matt.services.UserService;
 import edu.stedwards.matt.ui.TextStyles;
-import edu.stedwards.matt.ui.layouts.onboarding.OnboardingWelcome;
-import edu.stedwards.matt.ui.layouts.other.MainLayout;
-import fr.brouillard.oss.cssfx.CSSFX;
 import edu.stedwards.matt.ui.labels.ApplicationScreenText;
 import edu.stedwards.matt.ui.labels.LoginScreenText;
 import edu.stedwards.matt.ui.labels.MainScreenText;
 import edu.stedwards.matt.ui.labels.OnboardingScreenText;
 import edu.stedwards.matt.ui.labels.OtherScreenText;
+import edu.stedwards.matt.ui.layouts.onboarding.OnboardingWelcome;
+import edu.stedwards.matt.ui.layouts.other.MainLayout;
+import fr.brouillard.oss.cssfx.CSSFX;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
@@ -45,13 +50,13 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -402,8 +407,15 @@ public class VisualElements {
    }
 
    public static HBox buildCheckBoxWLabel() {
+      return buildCheckBoxWLabel(null);
+   }
+
+   public static HBox buildCheckBoxWLabel(Consumer<Boolean> onRememberMe) {
       CheckBox rememberMe = new CheckBox(LoginScreenText.REMEMBER_ME_CHECKBOX);
       rememberMe.getStyleClass().add("remember-me-checkbox");
+      if (onRememberMe != null) {
+         rememberMe.selectedProperty().addListener((obs, oldVal, newVal) -> onRememberMe.accept(newVal));
+      }
 
       HBox row = new HBox(8, rememberMe);
       row.setAlignment(Pos.CENTER_LEFT);
@@ -556,6 +568,12 @@ public class VisualElements {
    /** Builds the login form with icon fields, a remember option, a primary login action, and a sign-up link. */
    public static VBox buildLoginBox(BiConsumer<String, String> onLogin, EventHandler<ActionEvent> onSignup,
          double boxWidth, double fieldWidth, double buttonWidth) {
+      return buildLoginBox(onLogin, onSignup, null, boxWidth, fieldWidth, buttonWidth);
+   }
+
+   /** Builds the login form with icon fields, a remember option callback, a primary login action, and a sign-up link. */
+   public static VBox buildLoginBox(BiConsumer<String, String> onLogin, EventHandler<ActionEvent> onSignup,
+         Consumer<Boolean> onRememberMe, double boxWidth, double fieldWidth, double buttonWidth) {
       VBox box = new VBox(18);
       box.setAlignment(Pos.CENTER);
       box.setPrefWidth(boxWidth);
@@ -566,9 +584,15 @@ public class VisualElements {
       box.getChildren().addAll(
             Inputs.wrapInputFieldWithIcon(usernameField, LoginScreenText.USERNAME_ICON, "login-field"),
             Inputs.wrapInputFieldWithIcon(passwordField, LoginScreenText.PASSWORD_ICON, "login-field"),
-            buildCheckBoxWLabel());
+            buildCheckBoxWLabel(onRememberMe));
       Button login = Buttons.button(LoginScreenText.LOGIN_BUTTON, null, buttonWidth, "login-submit");
-      login.setOnAction(event -> onLogin.accept(usernameField.getText(), passwordField.getText()));
+      EventHandler<ActionEvent> submitLogin = event -> {
+         if (onLogin != null) {
+            onLogin.accept(usernameField.getText(), passwordField.getText());
+         }
+      };
+      login.setOnAction(submitLogin);
+      passwordField.setOnAction(submitLogin);
       Button signup = Buttons.button(LoginScreenText.SIGNUP_BUTTON, onSignup, 180, "signup-link-button");
       box.getChildren().addAll(login, signup);
       return box;
@@ -865,28 +889,70 @@ public class VisualElements {
       return timeLabel;
    }
 
-   private static String formatRelativeTime(String dateAdded) {
-      try {
-         String normalized = dateAdded.trim().replace(' ', 'T');
-         Instant createdAt;
-         try {
-            createdAt = Instant.parse(normalized);
-         } catch (DateTimeParseException ignored) {
-            createdAt = LocalDateTime.parse(normalized).toInstant(ZoneOffset.UTC);
-         }
+   /** Parses SQLite/ISO date_added strings into an Instant, handling UTC, offsets, local timestamps, and dates. */
+   public static Instant parseDateAdded(String dateAdded) {
+      if (dateAdded == null || dateAdded.isBlank()) {
+         return null;
+      }
+      String trimmed = dateAdded.trim();
 
-         long seconds = Math.max(0, Duration.between(createdAt, Instant.now()).getSeconds());
-         if (seconds < 60) return seconds + "s ago";
-         long minutes = seconds / 60;
-         if (minutes < 60) return minutes + "m ago";
-         long hours = minutes / 60;
-         if (hours < 24) return hours + "h ago";
-         long days = hours / 24;
-         if (days < 7) return days + "d ago";
-         return (days / 7) + "w ago";
-      } catch (DateTimeParseException | NullPointerException exception) {
+      if (trimmed.matches("^\\d{10,13}$")) {
+         long epoch = Long.parseLong(trimmed);
+         return trimmed.length() > 10 ? Instant.ofEpochMilli(epoch) : Instant.ofEpochSecond(epoch);
+      }
+
+      String normalized = trimmed.replace(' ', 'T');
+
+      try {
+         return Instant.parse(normalized);
+      } catch (DateTimeParseException ignored) { }
+
+      try {
+         return OffsetDateTime.parse(normalized).toInstant();
+      } catch (DateTimeParseException ignored) { }
+
+      try {
+         return ZonedDateTime.parse(normalized).toInstant();
+      } catch (DateTimeParseException ignored) { }
+
+      try {
+         LocalDateTime ldt = LocalDateTime.parse(normalized);
+         Instant asUtc = ldt.toInstant(ZoneOffset.UTC);
+         Instant now = Instant.now();
+         if (asUtc.isAfter(now.plusSeconds(5))) {
+            Instant asLocal = ldt.atZone(ZoneId.systemDefault()).toInstant();
+            if (!asLocal.isAfter(now.plusSeconds(5))) {
+               return asLocal;
+            }
+         }
+         return asUtc;
+      } catch (DateTimeParseException ignored) { }
+
+      try {
+         return LocalDate.parse(trimmed).atStartOfDay(ZoneId.systemDefault()).toInstant();
+      } catch (DateTimeParseException ignored) { }
+
+      return null;
+   }
+
+   private static String formatRelativeTime(String dateAdded) {
+      Instant createdAt = parseDateAdded(dateAdded);
+      if (createdAt == null) {
          return "Time unavailable";
       }
+
+      long seconds = Duration.between(createdAt, Instant.now()).getSeconds();
+      if (seconds < 5) return "Just now";
+      if (seconds < 60) return seconds + "s ago";
+      long minutes = seconds / 60;
+      if (minutes < 60) return minutes + "m ago";
+      long hours = minutes / 60;
+      if (hours < 24) return hours + "h ago";
+      long days = hours / 24;
+      if (days < 7) return days + "d ago";
+      if (days < 30) return (days / 7) + "w ago";
+      if (days < 365) return (days / 30) + "mo ago";
+      return (days / 365) + "y ago";
    }
 
    private static VBox detailSection(String title, String content) {
@@ -905,12 +971,20 @@ public class VisualElements {
       String message = unavailableMessage;
       if (available) {
          int band = Math.min(5, (int) Math.floor(score * 5.0) + 1);
+         // message = switch (band) {
+         //    case 1 -> oneOfFive;
+         //    case 2 -> twoOfFive;
+         //    case 3 -> threeOfFive;
+         //    case 4 -> fourOfFive;
+         //    default -> fiveOfFive;
+         // };
+         // changing message order because 1 is least likely scam and 5 is most likely scam
          message = switch (band) {
-            case 1 -> oneOfFive;
-            case 2 -> twoOfFive;
+            case 1 -> fiveOfFive;
+            case 2 -> fourOfFive;
             case 3 -> threeOfFive;
-            case 4 -> fourOfFive;
-            default -> fiveOfFive;
+            case 4 -> twoOfFive;
+            default -> oneOfFive;
          };
       }
 
