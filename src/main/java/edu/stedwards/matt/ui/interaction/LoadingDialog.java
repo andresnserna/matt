@@ -13,9 +13,7 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.stage.Window;
-import com.github.weisj.jsvg.SVGDocument;
-import com.github.weisj.jsvg.parser.SVGLoader;
-import com.github.weisj.jsvg.ui.jfx.FXSVGCanvas;
+import javafx.scene.image.ImageView;
 
 /** Reusable, branded modal loading window. Call show/close on the JavaFX thread. */
 public class LoadingDialog {
@@ -41,10 +39,7 @@ public class LoadingDialog {
       stage.initModality(Modality.WINDOW_MODAL);
       stage.setResizable(false);
 
-      FXSVGCanvas logo = loadMattLogo();
-      logo.setPrefSize(116, 82);
-      logo.setMinSize(116, 82);
-      logo.setMaxSize(116, 82);
+      ImageView logo = VisualElements.mattLogo("loading-dialog-logo", 116, 82);
 
       messageLabel = new Label(message == null ? "" : message);
       messageLabel.setWrapText(true);
@@ -94,15 +89,4 @@ public class LoadingDialog {
       messageLabel = null;
    }
 
-   private FXSVGCanvas loadMattLogo() {
-      URL logoResource = LoadingDialog.class.getResource("/images/matt-logo-1.svg");
-      if (logoResource == null) throw new IllegalStateException("Matt logo resource not found");
-      SVGDocument document = new SVGLoader().load(logoResource);
-      if (document == null) throw new IllegalStateException("JSVG returned no document for the Matt logo");
-      FXSVGCanvas logo = new FXSVGCanvas();
-      logo.setRenderBackend(FXSVGCanvas.RenderBackend.AWT);
-      logo.setDocument(document);
-      logo.setShowTransparentPattern(false);
-      return logo;
-   }
 }

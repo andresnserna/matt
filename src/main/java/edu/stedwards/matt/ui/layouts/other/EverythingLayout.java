@@ -115,7 +115,8 @@ public class EverythingLayout extends BorderPane {
             example("VisualElements.buildCheckBoxWLabel()", VisualElements.buildCheckBoxWLabel()),
             example("VisualElements.collapsableDrawer(String, Node, String, double)",
                   visuals.collapsableDrawer("Drawer preview", drawerContent, "sidebar-menu-items", 320)),
-            example("VisualElements.startScreenMattLogo()", VisualElements.startScreenMattLogo()),
+            example("VisualElements.mattLogo(String, double, double)",
+                  VisualElements.mattLogo("start-screen-logo", 220, 157)),
             example("VisualElements.buildLoadingBar(ProgressBar, Label)", loadingBar));
 
       visuals.setSidebarWidth(280);

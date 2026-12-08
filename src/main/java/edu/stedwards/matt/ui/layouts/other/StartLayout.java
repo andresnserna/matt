@@ -4,7 +4,7 @@
  */
 package edu.stedwards.matt.ui.layouts.other;
 
-import com.github.weisj.jsvg.ui.jfx.FXSVGCanvas;
+import javafx.scene.image.ImageView;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -38,7 +38,7 @@ public class StartLayout extends BorderPane {
     private HBox buildLogoRow() {
         HBox row = new HBox();
         row.setAlignment(Pos.CENTER);
-        FXSVGCanvas logo = VisualElements.startScreenMattLogo();
+        ImageView logo = VisualElements.mattLogo("start-screen-logo", 220, 157);
         row.getChildren().add(logo);
         return row;
     }

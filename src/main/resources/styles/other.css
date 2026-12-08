@@ -125,7 +125,7 @@
 /* Local account signup window. */
 .signup-dialog {
     -fx-pref-width: 760px;
-    -fx-pref-height: 320px;
+    -fx-pref-height: 360px;
     -fx-padding: 12px 28px 14px 28px;
     -fx-spacing: 8px;
     -fx-alignment: center;

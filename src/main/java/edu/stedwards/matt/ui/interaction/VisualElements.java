@@ -22,9 +22,6 @@ import javax.swing.SwingUtilities;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import org.kordamp.ikonli.javafx.FontIcon;
 
-import com.github.weisj.jsvg.SVGDocument;
-import com.github.weisj.jsvg.parser.SVGLoader;
-import com.github.weisj.jsvg.ui.jfx.FXSVGCanvas;
 
 import edu.stedwards.matt.dao.UserDAO;
 import edu.stedwards.matt.models.OnboardingSession;
@@ -45,6 +42,7 @@ import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.shape.Rectangle;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -53,6 +51,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.FlowPane;
@@ -358,36 +358,36 @@ public class VisualElements {
       return drawer;
    }
 
-   public static FXSVGCanvas startScreenMattLogo() {
-      URL logoResource = VisualElements.class.getResource("/images/matt-logo-1.svg");
-      if (logoResource == null) {
-         System.err.println("[StartLayout] ERROR: /images/matt-logo-1.svg was not found on the classpath.");
-         throw new IllegalStateException("Matt logo resource not found");
-      }
-
-      SVGDocument document;
-      try {
-         document = new SVGLoader().load(logoResource);
-      } catch (RuntimeException exception) {
-         System.err.println("[StartLayout] ERROR: JSVG failed to parse the Matt logo.");
-         exception.printStackTrace();
-         throw exception;
-      }
-      if (document == null) {
-         System.err.println("[StartLayout] ERROR: JSVG returned no document for the Matt logo.");
-         throw new IllegalStateException("JSVG returned no document for the Matt logo");
-      }
-
-      FXSVGCanvas logo = new FXSVGCanvas();
-      logo.setRenderBackend(FXSVGCanvas.RenderBackend.AWT);
-      logo.setDocument(document);
-      logo.setShowTransparentPattern(false);
-      logo.getStyleClass().add("start-screen-logo");
-      logo.setMinSize(220, 157);
-      logo.setPrefSize(220, 157);
-      logo.setMaxSize(220, 157);
-
+   public static ImageView mattLogo(String styleClass) {
+      Image image = loadMattLogoImage();
+      ImageView logo = new ImageView(image);
+      logo.getStyleClass().add(styleClass);
+      logo.setPreserveRatio(true);
+      logo.setClip(roundedLogoClip(image.getWidth(), image.getHeight()));
       return logo;
+   }
+
+   public static ImageView mattLogo(String styleClass, double width, double height) {
+      ImageView logo = mattLogo(styleClass);
+      logo.setFitWidth(width);
+      logo.setFitHeight(height);
+      logo.setSmooth(true);
+      double displayedSize = Math.min(width, height);
+      logo.setClip(roundedLogoClip(displayedSize, displayedSize));
+      return logo;
+   }
+
+   private static Rectangle roundedLogoClip(double width, double height) {
+      Rectangle clip = new Rectangle(width, height);
+      clip.setArcWidth(12);
+      clip.setArcHeight(12);
+      return clip;
+   }
+
+   private static Image loadMattLogoImage() {
+      URL logoResource = VisualElements.class.getResource("/images/matt_icon.png");
+      if (logoResource == null) throw new IllegalStateException("Matt logo resource not found: /images/matt_icon.png");
+      return new Image(logoResource.toExternalForm());
    }
    
    public static HBox buildLoadingBar(ProgressBar loadingProgress, Label loadingPercentage) {
@@ -639,6 +639,7 @@ public class VisualElements {
       Label message = new Label(LoginScreenText.SIGNUP_MESSAGE);
       message.getStyleClass().add("signup-message");
       message.setWrapText(true);
+      message.setMinWidth(0);
       message.setMaxWidth(Double.MAX_VALUE);
 
       Label errorLabel = new Label("");
@@ -646,7 +647,7 @@ public class VisualElements {
       errorLabel.setWrapText(true);
       errorLabel.setMaxWidth(Double.MAX_VALUE);
 
-      FXSVGCanvas logo = loadSignupLogo();
+      ImageView logo = mattLogo("signup-logo", 88, 63);
       HBox actions = new HBox();
       actions.getStyleClass().add("signup-actions");
       Region spacer = new Region();
@@ -659,6 +660,7 @@ public class VisualElements {
 
       VBox content = new VBox(logo, message, fields, errorLabel, actions);
       content.getStyleClass().add("signup-dialog");
+      message.prefWidthProperty().bind(content.widthProperty().subtract(56));
       Scene scene = new Scene(content);
       scene.getStylesheets().addAll(source.getScene().getStylesheets());
 
@@ -734,24 +736,6 @@ public class VisualElements {
    public static void handleSignupSubmit(String username, String password, Stage dialog) {
       if (username == null || username.isBlank() || password == null || password.isBlank()) return;
       if (new UserDAO().createLocalAccount(username.trim(), password) > 0) dialog.close();
-   }
-
-   private static FXSVGCanvas loadSignupLogo() {
-      URL logoResource = VisualElements.class.getResource("/images/matt-logo-1.svg");
-      if (logoResource == null) {
-         throw new IllegalStateException("Matt logo resource not found");
-      }
-
-      SVGDocument document = new SVGLoader().load(logoResource);
-      if (document == null) {
-         throw new IllegalStateException("JSVG returned no document for the Matt logo");
-      }
-      FXSVGCanvas logo = new FXSVGCanvas();
-      logo.setRenderBackend(FXSVGCanvas.RenderBackend.AWT);
-      logo.setDocument(document);
-      logo.setShowTransparentPattern(false);
-      logo.getStyleClass().add("signup-logo");
-      return logo;
    }
 
    /** Builds an application card and shows its stored creation time on the relative-age badge. */
