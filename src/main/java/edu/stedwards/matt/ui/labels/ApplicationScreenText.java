@@ -52,8 +52,8 @@ public class ApplicationScreenText {
    public static final String SCAM_SCORE_1_OF_5 = "This job might be a scam.";
    public static final String SCAM_SCORE_2_OF_5 = "Be cautious of this job.";
    public static final String SCAM_SCORE_3_OF_5 = "We're unsure about this job.";
-   public static final String SCAM_SCORE_4_OF_5 = "This job might be legitimate.";
-   public static final String SCAM_SCORE_5_OF_5 = "This job looks legitimate.";
+   public static final String SCAM_SCORE_4_OF_5 = "This job looks legitimate.";
+   public static final String SCAM_SCORE_5_OF_5 = "This job is legitimate.";
    public static final FontAwesomeSolid SCAM_SCORE_ICON = FontAwesomeSolid.EXCLAMATION_TRIANGLE;
 
    public static final String JOB_MATCH_SCORE_UNAVAILABLE = "Job match score unavailable.";
