@@ -9,6 +9,7 @@ import edu.stedwards.matt.models.entity.Projects;
 import edu.stedwards.matt.models.entity.Skill;
 import edu.stedwards.matt.models.entity.Websites;
 import edu.stedwards.matt.services.OnboardingService;
+import edu.stedwards.matt.services.ProfileService;
 import edu.stedwards.matt.services.UserService;
 import edu.stedwards.matt.models.OnboardingSession;
 import edu.stedwards.matt.ui.TextStyles;
@@ -114,23 +115,41 @@ public class OnboardingOverviewStep extends BorderPane {
       OnboardingService saveService = new OnboardingService();
       // Onboarding database-write failures are shown in an error dialog and block navigation.
       var user = OnboardingSession.getInstance().getUserProfile();
+      System.out.println("[Debug][OnboardingOverviewStep] beforeSave user=" + (user == null ? "null"
+            : "userId=" + user.getUserID()
+                  + " | userRef=" + System.identityHashCode(user)
+                  + " | first=" + user.getFirstName()
+                  + " | last=" + user.getLastName()
+                  + " | phone=" + user.getPhoneNumber()
+                  + " | email=" + user.getEmail()
+                  + " | addy1=" + user.getAddressLine1()
+                  + " | addy2=" + user.getAddressLine2()
+                  + " | city=" + user.getCity()
+                  + " | state=" + user.getState()
+                  + " | zip=" + user.getZip()));
+
       if (user == null || user.getUserID() <= 0) {
           VisualElements.showErrorPopup(this, JOptionPane.ERROR_MESSAGE,
                 OnboardingScreenText.ERR_MSG_ONBOARDING_SAVE);
           return;
       }
       int userId = user.getUserID();
-      
+      user.setOnboarded(true);
+
       boolean saved;
       try {
-          saved = saveService.saveCompleteOnboarding(
-              userId, education, experiences, projects, skills, awards, websites)
+          boolean profileSaved = new ProfileService().saveUserProfile(user);
+          saved = profileSaved
+              && saveService.saveCompleteOnboarding(
+                  userId, education, experiences, projects, skills, awards, websites)
               && new UserService().isOnboarded(userId);
       } catch (RuntimeException error) {
           VisualElements.handleErrorPopup(this, error, JOptionPane.ERROR_MESSAGE,
                 OnboardingScreenText.ERR_MSG_ONBOARDING_SAVE);
           return;
       }
+
+      System.out.println("[Debug][OnboardingOverviewStep] afterSave saved=" + saved + " | userId=" + userId);
 
       if (saved) {
           // Navigate to the main app dashboard

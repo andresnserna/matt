@@ -74,10 +74,21 @@ public class MyInfoLayout extends BorderPane {
          cityLine = joinNonBlank("  ", cityLine, profile.getZip());
       }
 
+      String emailValue = profile == null ? null : profile.getEmail();
+      String phoneValue = profile == null ? null : profile.getPhoneNumber();
+
+      System.out.println("[Debug][MyInfoLayout] personalInfo"
+            + " | userId=" + (profile == null ? -1 : profile.getUserID())
+            + " | fullName=" + fullName
+            + " | phone=" + phoneValue
+            + " | email=" + emailValue
+            + " | addressLine=" + addressLine
+            + " | cityLine=" + cityLine);
+
       Label name = profileValue(fullName);
-      Label phone = profileValue(profile == null ? null : profile.getPhoneNumber());
+      Label phone = profileValue(phoneValue);
       Label address = profileValue(addressLine);
-      Label email = profileValue(profile == null ? null : profile.getEmail());
+      Label email = profileValue(emailValue);
       Label city = profileValue(cityLine);
 
       GridPane details = new GridPane();
@@ -125,21 +136,40 @@ public class MyInfoLayout extends BorderPane {
    protected User loadProfile() {
       User profile = profileController.getCurrentUserProfile();
       if (profile != null && profile.getUserID() > 0) {
+         logLoadedProfile("profileController", profile);
          return profile;
       }
 
       User sessionUser = OnboardingSession.getInstance().getUserProfile();
       if (sessionUser != null && sessionUser.getUserID() > 0) {
+         logLoadedProfile("sessionUser", sessionUser);
          return sessionUser;
       }
 
       User remembered = new UserDAO().findRememberedUser();
       if (remembered != null && remembered.getUserID() > 0) {
          OnboardingSession.getInstance().setUserProfile(remembered);
+         logLoadedProfile("rememberedUser", remembered);
          return remembered;
       }
 
+      System.out.println("[Debug][MyInfoLayout] loadProfile -> null");
       return null;
+   }
+
+   private static void logLoadedProfile(String source, User user) {
+      System.out.println("[Debug][MyInfoLayout] loadProfile source=" + source
+            + " | userId=" + user.getUserID()
+            + " | userRef=" + System.identityHashCode(user)
+            + " | first=" + user.getFirstName()
+            + " | last=" + user.getLastName()
+            + " | phone=" + user.getPhoneNumber()
+            + " | email=" + user.getEmail()
+            + " | addy1=" + user.getAddressLine1()
+            + " | addy2=" + user.getAddressLine2()
+            + " | city=" + user.getCity()
+            + " | state=" + user.getState()
+            + " | zip=" + user.getZip());
    }
 
    /**

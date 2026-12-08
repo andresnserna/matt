@@ -159,6 +159,18 @@ public class OnboardingEnterInfo extends BorderPane {
       user.setState(trimToEmpty(stateField.getText()));
       user.setZip(trimToEmpty(zipField.getText()));
 
+      System.out.println("[Debug][OnboardingEnterInfo] userId=" + user.getUserID()
+            + " | userRef=" + System.identityHashCode(user)
+            + " | first=" + user.getFirstName()
+            + " | last=" + user.getLastName()
+            + " | phone=" + user.getPhoneNumber()
+            + " | email=" + user.getEmail()
+            + " | addy1=" + user.getAddressLine1()
+            + " | addy2=" + user.getAddressLine2()
+            + " | city=" + user.getCity()
+            + " | state=" + user.getState()
+            + " | zip=" + user.getZip());
+
       if (onNext != null) {
          onNext.run();
       }
