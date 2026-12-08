@@ -24,6 +24,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import edu.stedwards.matt.dao.JobDAO;
+import edu.stedwards.matt.dao.MyInfoDAO;
 import edu.stedwards.matt.dao.SettingsDAO;
 import edu.stedwards.matt.models.OnboardingSession;
 import edu.stedwards.matt.models.entity.JobPosting;
@@ -71,6 +72,7 @@ public class ApplicationScoreService {
     private static volatile boolean classifierInitFailed;
 
     private final JobDAO jobDAO = new JobDAO();
+    private final MyInfoDAO myInfoDAO = new MyInfoDAO();
     private final SettingsDAO settingsDAO = new SettingsDAO();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -122,9 +124,17 @@ public class ApplicationScoreService {
      * custom match calculation entry point. Called by ApplicationGenerateMaterials.
      */
     public Double getMatchScore(JobPosting job) {
-        if (job == null) return null;
+        if (job == null) {
+            System.out.println("[MatchDebug] getMatchScore called with null job");
+            return null;
+        }
         Double savedScore = job.getMatchScore();
-        if (isNormalizedScore(savedScore)) return savedScore;
+        System.out.println("[MatchDebug] getMatchScore for jobId=" + job.getJobpostId() + ", savedScore=" + savedScore);
+        if (isNormalizedScore(savedScore)) {
+            System.out.println("[MatchDebug] Returning cached savedScore=" + savedScore);
+            return savedScore;
+        }
+        System.out.println("[MatchDebug] No saved score; invoking calculateMatchScore...");
         return calculateMatchScore(job);
     }
 
@@ -134,57 +144,151 @@ public class ApplicationScoreService {
      */
     private Double calculateMatchScore(JobPosting job) {
         if (job == null) {
+            System.out.println("[MatchDebug] calculateMatchScore: job is null");
             return null;
         }
 
         String jobCorpus = buildJobMatchCorpus(job);
+        System.out.println("[MatchDebug] jobCorpus length=" + jobCorpus.length());
+        System.out.println("[MatchDebug] jobCorpus preview:\n" + truncate(jobCorpus, 500));
         if (jobCorpus.isBlank()) {
+            System.out.println("[MatchDebug] jobCorpus is blank -> returning null");
             return null;
         }
 
         OnboardingSession session = OnboardingSession.getInstance();
+        Object userProfile = invokeZeroArg(session, "getUserProfile");
+        int userId = resolveUserId(session, userProfile);
+        System.out.println("[MatchDebug] resolved userId=" + userId + ", userProfilePresent=" + (userProfile != null));
+
         List<String> userSkills = extractStringsFromList(
                 invokeZeroArg(session, "getSkillsList"),
                 "getSkillName", "getName", "getTitle"
         );
+        List<String> experienceItems = extractStringsFromList(
+                invokeZeroArg(session, "getExperienceList"),
+                "getJobTitle", "getCompanyName", "getDescription"
+        );
+        List<String> projectItems = extractStringsFromList(
+                invokeZeroArg(session, "getProjectsList"),
+                "getTitle", "getDescription"
+        );
+        List<String> educationItems = extractStringsFromList(
+                invokeZeroArg(session, "getEducationList"),
+                "getDegree", "getInstitution", "getEndDate"
+        );
+        List<String> awardItems = extractStringsFromList(
+                invokeZeroArg(session, "getAwardsList"),
+                "getTitle", "getIssuer", "getDescription"
+        );
+
+        if (userId > 0) {
+            if (userSkills.isEmpty()) {
+                userSkills = extractStringsFromList(
+                        myInfoDAO.getSkillsForUser(userId),
+                        "getSkillName", "getProficiencyLevel"
+                );
+            }
+            if (experienceItems.isEmpty()) {
+                experienceItems = extractStringsFromList(
+                        myInfoDAO.getExperienceForUser(userId),
+                        "getJobTitle", "getCompanyName", "getDescription"
+                );
+            }
+            if (projectItems.isEmpty()) {
+                projectItems = extractStringsFromList(
+                        myInfoDAO.getProjectsForUser(userId),
+                        "getTitle", "getDescription"
+                );
+            }
+            if (educationItems.isEmpty()) {
+                educationItems = extractStringsFromList(
+                        myInfoDAO.getEducationForUser(userId),
+                        "getDegree", "getInstitution", "getEndDate"
+                );
+            }
+            if (awardItems.isEmpty()) {
+                awardItems = extractStringsFromList(
+                        myInfoDAO.getAwardsForUser(userId),
+                        "getTitle", "getIssuer", "getDescription"
+                );
+            }
+        }
+
+        System.out.println("[MatchDebug] userSkills count=" + userSkills.size() + " -> " + userSkills);
 
         StringBuilder profileContext = new StringBuilder();
+        if (userProfile != null) {
+            String firstName = invokeStringGetter(userProfile, "getFirstName");
+            String lastName = invokeStringGetter(userProfile, "getLastName");
+            String fullName = ((firstName != null ? firstName.trim() : "") + " "
+                    + (lastName != null ? lastName.trim() : "")).trim();
+            if (!fullName.isBlank()) {
+                appendPart(profileContext, "Candidate: " + fullName);
+            }
+            appendPart(profileContext, invokeStringGetter(userProfile, "getSummary"));
+        }
         if (!userSkills.isEmpty()) {
             appendPart(profileContext, "Skills: " + String.join(", ", userSkills));
         }
-        collectListText(profileContext, invokeZeroArg(session, "getExperienceList"),
-                "getJobTitle", "getCompanyName", "getDescription");
-        collectListText(profileContext, invokeZeroArg(session, "getProjectsList"),
-                "getTitle", "getDescription");
-        collectListText(profileContext, invokeZeroArg(session, "getEducationList"),
-                "getDegree", "getInstitution");
-        collectListText(profileContext, invokeZeroArg(session, "getAwardsList"),
-                "getTitle", "getDescription");
-
-        Object userProfile = invokeZeroArg(session, "getUserProfile");
-        if (userProfile != null) {
-            appendPart(profileContext, invokeStringGetter(userProfile, "getSummary"));
+        for (String exp : experienceItems) {
+            appendPart(profileContext, "Experience: " + exp);
+        }
+        for (String proj : projectItems) {
+            appendPart(profileContext, "Project: " + proj);
+        }
+        for (String edu : educationItems) {
+            appendPart(profileContext, "Education: " + edu);
+        }
+        for (String award : awardItems) {
+            appendPart(profileContext, "Award/Cert: " + award);
         }
 
         String profileText = profileContext.toString().trim();
+        System.out.println("[MatchDebug] profileText length=" + profileText.length());
+        System.out.println("[MatchDebug] profileText preview:\n" + truncate(profileText, 500));
         if (profileText.isBlank()) {
+            System.out.println("[MatchDebug] profileText is blank -> returning null");
             return null;
         }
 
+        System.out.println("[MatchDebug] Sending profile + job forward to scoreWithOllama...");
         Double score = scoreWithOllama(profileText, jobCorpus);
+        System.out.println("[MatchDebug] scoreWithOllama returned=" + score);
         if (!isNormalizedScore(score)) {
-            score = scoreWithHeuristic(session, job, jobCorpus, profileText, userSkills);
+            System.out.println("[MatchDebug] Ollama score invalid/null -> sending forward to scoreWithHeuristic...");
+            score = scoreWithHeuristic(userProfile, experienceItems, job, jobCorpus, profileText, userSkills);
+            System.out.println("[MatchDebug] scoreWithHeuristic returned=" + score);
         }
         if (!isNormalizedScore(score)) {
+            System.out.println("[MatchDebug] Final score invalid/null -> returning null");
             return null;
         }
 
         double rounded = Math.round(score * 10000.0) / 10000.0;
         job.setMatchScore(rounded);
+        System.out.println("[MatchDebug] Final rounded matchScore=" + rounded + " for jobId=" + job.getJobpostId());
         if (job.getJobpostId() > 0) {
             jobDAO.updateJob(job);
         }
         return rounded;
+    }
+
+    private int resolveUserId(OnboardingSession session, Object userProfile) {
+        Object idObj = invokeZeroArg(userProfile, "getUserID");
+        if (idObj == null) {
+            idObj = invokeZeroArg(userProfile, "getUserId");
+        }
+        if (idObj == null) {
+            idObj = invokeZeroArg(session, "getUserId");
+        }
+        if (idObj == null) {
+            idObj = invokeZeroArg(session, "getUserID");
+        }
+        if (idObj instanceof Number num) {
+            return num.intValue();
+        }
+        return -1;
     }
 
     private Double scoreWithOllama(String profileText, String jobCorpus) {
@@ -192,6 +296,9 @@ public class ApplicationScoreService {
             String modelName = resolveOllamaModelName();
             String boundedProfile = truncate(profileText, 2500);
             String boundedJob = truncate(jobCorpus, 3000);
+            System.out.println("[MatchDebug] Ollama model=" + modelName
+                    + ", boundedProfileChars=" + boundedProfile.length()
+                    + ", boundedJobChars=" + boundedJob.length());
 
             String prompt = "Evaluate how well the candidate profile fits the job posting.\n"
                     + "Return ONLY a single JSON object with key \"match_score\" as a number from 0.0 (weak fit) to 1.0 (strong fit).\n"
@@ -215,6 +322,7 @@ public class ApplicationScoreService {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            System.out.println("[MatchDebug] Ollama HTTP status=" + response.statusCode());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 return null;
             }
@@ -223,8 +331,10 @@ public class ApplicationScoreService {
             String candidateText = (innerResponse != null && !innerResponse.isBlank())
                     ? innerResponse
                     : response.body();
+            System.out.println("[MatchDebug] Ollama candidateText=" + candidateText);
 
             Double parsed = parseMatchScoreFromJsonText(candidateText);
+            System.out.println("[MatchDebug] Ollama parsed score=" + parsed);
             if (parsed == null) {
                 return null;
             }
@@ -358,7 +468,8 @@ public class ApplicationScoreService {
     }
 
     private static Double scoreWithHeuristic(
-            OnboardingSession session,
+            Object userProfile,
+            List<String> experienceItems,
             JobPosting job,
             String jobCorpus,
             String profileText,
@@ -382,28 +493,34 @@ public class ApplicationScoreService {
 
         Set<String> profileTokens = extractKeywords(profileText.toLowerCase(Locale.ROOT));
         double keywordScore = computeJaccardLikeOverlap(profileTokens, jobTokens);
-        double alignmentScore = computeTitleAndLocationScore(session, job, lowerJob);
+        double alignmentScore = computeTitleAndLocationScore(userProfile, experienceItems, job, lowerJob);
 
         double rawScore = !userSkills.isEmpty()
                 ? (0.50 * skillScore) + (0.35 * keywordScore) + (0.15 * alignmentScore)
                 : (0.75 * keywordScore) + (0.25 * alignmentScore);
 
+        System.out.println("[MatchDebug] Heuristic breakdown -> skillScore=" + skillScore
+                + ", keywordScore=" + keywordScore
+                + ", alignmentScore=" + alignmentScore
+                + ", rawScore=" + rawScore);
+
         return Math.max(0.05, Math.min(0.99, rawScore));
     }
 
-    private static double computeTitleAndLocationScore(OnboardingSession session, JobPosting job, String lowerJob) {
+    private static double computeTitleAndLocationScore(
+            Object userProfile,
+            List<String> experienceItems,
+            JobPosting job,
+            String lowerJob
+    ) {
         double score = 0.0;
         String jobTitle = job.getJobTitle() != null ? job.getJobTitle().toLowerCase(Locale.ROOT) : "";
         Set<String> titleTokens = extractKeywords(jobTitle);
 
-        List<String> expTitles = extractStringsFromList(
-                invokeZeroArg(session, "getExperienceList"),
-                "getJobTitle", "getTitle"
-        );
-        if (!titleTokens.isEmpty() && !expTitles.isEmpty()) {
+        if (!titleTokens.isEmpty() && experienceItems != null && !experienceItems.isEmpty()) {
             Set<String> expTokens = new HashSet<>();
-            for (String t : expTitles) {
-                expTokens.addAll(extractKeywords(t.toLowerCase(Locale.ROOT)));
+            for (String item : experienceItems) {
+                expTokens.addAll(extractKeywords(item.toLowerCase(Locale.ROOT)));
             }
             score += 0.70 * computeJaccardLikeOverlap(expTokens, titleTokens);
         }
@@ -411,9 +528,8 @@ public class ApplicationScoreService {
         String jobLocation = job.getLocation() != null ? job.getLocation().toLowerCase(Locale.ROOT) : "";
         if (jobLocation.contains("remote") || lowerJob.contains("remote")) {
             score += 0.30;
-        } else if (!jobLocation.isBlank()) {
-            Object userProfile = invokeZeroArg(session, "getUserProfile");
-            String summary = userProfile != null ? invokeStringGetter(userProfile, "getSummary") : "";
+        } else if (!jobLocation.isBlank() && userProfile != null) {
+            String summary = invokeStringGetter(userProfile, "getSummary");
             if (summary != null && !summary.isBlank()) {
                 for (String locToken : extractKeywords(jobLocation.toLowerCase(Locale.ROOT))) {
                     if (summary.toLowerCase(Locale.ROOT).contains(locToken)) {
@@ -477,12 +593,6 @@ public class ApplicationScoreService {
         }
         double denom = Math.min(profileTokens.size(), Math.max(8, jobTokens.size() / 2.0));
         return Math.min(1.0, hits / denom);
-    }
-
-    private static void collectListText(StringBuilder out, Object listObj, String... getters) {
-        for (String value : extractStringsFromList(listObj, getters)) {
-            appendPart(out, value);
-        }
     }
 
     private static List<String> extractStringsFromList(Object listObj, String... getters) {
