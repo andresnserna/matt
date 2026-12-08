@@ -68,7 +68,7 @@ public class Matt extends Application {
 
     @Override
     public void start(Stage stage) {
-        var windowIcon = Matt.class.getResource("/images/matt.png");
+        var windowIcon = Matt.class.getResource("/images/matt_icon.png");
         if (windowIcon != null) {
             stage.getIcons().add(new Image(windowIcon.toExternalForm()));
         }

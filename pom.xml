@@ -133,10 +133,10 @@
                 <directory>src/main/resources</directory>
             </resource>
             <resource>
-                <directory>packaging/icons</directory>
+                <directory>src/main/packaging/icons</directory>
                 <targetPath>images</targetPath>
                 <includes>
-                    <include>matt.png</include>
+                    <include>matt_icon.png</include>
                 </includes>
             </resource>
         </resources>
@@ -189,11 +189,46 @@
                 <os><family>windows</family></os>
             </activation>
             <properties>
-                <jpackage.icon>${project.basedir}/packaging/icons/matt.ico</jpackage.icon>
+                <jpackage.icon>${project.basedir}/src/main/packaging/icons/matt_icon.ico</jpackage.icon>
                 <jpackage.type>exe</jpackage.type>
             </properties>
             <build>
                 <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <version>3.8.1</version>
+                        <executions>
+                            <execution>
+                                <id>copy-windows-javafx-modules-for-jpackage</id>
+                                <phase>prepare-package</phase>
+                                <goals><goal>copy-dependencies</goal></goals>
+                                <configuration>
+                                    <includeGroupIds>org.openjfx</includeGroupIds>
+                                    <includeClassifiers>win</includeClassifiers>
+                                    <outputDirectory>${project.build.directory}/jpackage-modules</outputDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.1.0</version>
+                        <executions>
+                            <execution>
+                                <id>add-application-jar-to-jpackage-input</id>
+                                <phase>package</phase>
+                                <goals><goal>run</goal></goals>
+                                <configuration>
+                                    <target>
+                                        <copy file="${project.build.directory}/${project.build.finalName}.jar"
+                                              todir="${project.build.directory}/jpackage-deps" />
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>exec-maven-plugin</artifactId>
@@ -209,9 +244,12 @@
                                         <argument>--type</argument><argument>${jpackage.type}</argument>
                                         <argument>--name</argument><argument>Matt</argument>
                                         <argument>--app-version</argument><argument>${project.version}</argument>
-                                        <argument>--module-path</argument><argument>${project.build.outputDirectory}</argument>
-                                        <argument>--module-path</argument><argument>${project.build.directory}/jpackage-deps</argument>
-                                        <argument>--module</argument><argument>edu.stedwards.matt/edu.stedwards.matt.Matt</argument>
+                                        <argument>--input</argument><argument>${project.build.directory}/jpackage-deps</argument>
+                                        <argument>--main-jar</argument><argument>${project.build.finalName}.jar</argument>
+                                        <argument>--main-class</argument><argument>edu.stedwards.matt.Matt</argument>
+                                        <argument>--module-path</argument><argument>${project.build.directory}/jpackage-modules</argument>
+                                        <argument>--add-modules</argument><argument>javafx.controls,javafx.fxml,javafx.web,java.sql,java.desktop,java.net.http,java.prefs,jdk.jsobject</argument>
+                                        <argument>--java-options</argument><argument>--add-modules=javafx.controls,javafx.fxml,javafx.web,java.sql,java.desktop,java.net.http,java.prefs,jdk.jsobject</argument>
                                         <argument>--dest</argument><argument>${project.build.directory}</argument>
                                         <argument>--icon</argument><argument>${jpackage.icon}</argument>
                                         <argument>--win-menu</argument>
@@ -230,11 +268,46 @@
                 <os><family>mac</family></os>
             </activation>
             <properties>
-                <jpackage.icon>${project.basedir}/packaging/icons/matt.icns</jpackage.icon>
+                <jpackage.icon>${project.basedir}/src/main/packaging/icons/matt_icon.icns</jpackage.icon>
                 <jpackage.type>dmg</jpackage.type>
             </properties>
             <build>
                 <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <version>3.8.1</version>
+                        <executions>
+                            <execution>
+                                <id>copy-macos-javafx-modules-for-jpackage</id>
+                                <phase>prepare-package</phase>
+                                <goals><goal>copy-dependencies</goal></goals>
+                                <configuration>
+                                    <includeGroupIds>org.openjfx</includeGroupIds>
+                                    <includeClassifiers>mac-aarch64</includeClassifiers>
+                                    <outputDirectory>${project.build.directory}/jpackage-modules</outputDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.1.0</version>
+                        <executions>
+                            <execution>
+                                <id>add-application-jar-to-jpackage-input</id>
+                                <phase>package</phase>
+                                <goals><goal>run</goal></goals>
+                                <configuration>
+                                    <target>
+                                        <copy file="${project.build.directory}/${project.build.finalName}.jar"
+                                              todir="${project.build.directory}/jpackage-deps" />
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
                     <plugin>
                         <groupId>org.codehaus.mojo</groupId>
                         <artifactId>exec-maven-plugin</artifactId>
@@ -250,9 +323,12 @@
                                         <argument>--type</argument><argument>${jpackage.type}</argument>
                                         <argument>--name</argument><argument>Matt</argument>
                                         <argument>--app-version</argument><argument>${project.version}</argument>
-                                        <argument>--module-path</argument><argument>${project.build.outputDirectory}</argument>
-                                        <argument>--module-path</argument><argument>${project.build.directory}/jpackage-deps</argument>
-                                        <argument>--module</argument><argument>edu.stedwards.matt/edu.stedwards.matt.Matt</argument>
+                                        <argument>--input</argument><argument>${project.build.directory}/jpackage-deps</argument>
+                                        <argument>--main-jar</argument><argument>${project.build.finalName}.jar</argument>
+                                        <argument>--main-class</argument><argument>edu.stedwards.matt.Matt</argument>
+                                        <argument>--module-path</argument><argument>${project.build.directory}/jpackage-modules</argument>
+                                        <argument>--add-modules</argument><argument>javafx.controls,javafx.fxml,javafx.web,java.sql,java.desktop,java.net.http,java.prefs,jdk.jsobject</argument>
+                                        <argument>--java-options</argument><argument>--add-modules=javafx.controls,javafx.fxml,javafx.web,java.sql,java.desktop,java.net.http,java.prefs,jdk.jsobject</argument>
                                         <argument>--dest</argument><argument>${project.build.directory}</argument>
                                         <argument>--icon</argument><argument>${jpackage.icon}</argument>
                                     </arguments>
