@@ -41,6 +41,7 @@ token_type_ids = encoded["token_type_ids"].contiguous()
 onnx_path = OUT_DIR / "model.onnx"
 
 export_kwargs = dict(
+    model=model,
     args=(input_ids, attention_mask, token_type_ids),
     f=str(onnx_path),
     input_names=["input_ids", "attention_mask", "token_type_ids"],
